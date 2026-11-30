@@ -60,6 +60,8 @@ There are four ways in. They write the same music and you will use all four.
 ### With the mouse
 
 <kbd>i</kbd> turns the pointer into a pen; <kbd>i</kbd> again turns it back.
+In the menus it is **Insert ▸ Write with the mouse**, which reads **Write with
+the keyboard** while the pen is on and takes you back.
 <kbd>Shift</kbd> flips whichever mode you are in for as long as you hold it,
 so picking something up while writing — or writing one note while editing —
 does not cost a mode change.

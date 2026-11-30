@@ -237,8 +237,11 @@
     <div class="menu-items">
       <!-- Off, a click picks music up; on, a click writes a note where it
            lands. The keyboard writes either way, which is what this is a
-           switch away from. -->
-      <button data-action="note-input"><span>Write with the mouse</span><kbd>I</kbd><kbd id="mouse-tick"></kbd></button>
+           switch away from. The entry names the way it goes to, so while the
+           mouse writes it reads "Write with the keyboard": a tick beside
+           the same words does not show in every menu bar, and with nothing
+           to say the mouse was writing there was no way back to be seen. -->
+      <button data-action="note-input"><span id="mouse-writes-label">Write with the mouse</span><kbd>I</kbd></button>
       <!-- The letters as a piano keyboard, with the keyboard itself drawn
            along the bottom of the window while it is on. Every letter means
            a note for as long as it lasts, which is why it is switched on

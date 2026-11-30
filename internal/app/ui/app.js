@@ -13878,10 +13878,28 @@ function markViewTicks() {
   if (rv) rv.textContent = state.review.show ? "✓" : "";
   const pk = $("#playkeys-tick");
   if (pk) pk.textContent = playKeys.on ? "✓" : "";
-  const w = $("#mouse-tick");
-  if (w) w.textContent = state.mouseWrites ? "✓" : "";
+  markMouseWrites();
   const pn = $("#piano-tick");
   if (pn) pn.textContent = state.piano ? "✓" : "";
+}
+
+// markMouseWrites makes the Insert menu's entry name the way it goes to:
+// "Write with the mouse" while the mouse points, and "Write with the
+// keyboard" while it writes.
+//
+// It was one name with a tick beside it. The menu bar a Mac draws is given
+// each entry's words and not its tick, so there the entry read the same
+// either way, and somebody who had chosen it saw nothing that would take
+// them back.
+function markMouseWrites() {
+  const label = $("#mouse-writes-label");
+  if (!label) return;
+  const says = state.mouseWrites ? "Write with the keyboard" : "Write with the mouse";
+  // In English, for the dictionary to put into the language in force: the
+  // words are then kept by it, and follow a change of language.
+  if ((label.firstChild?.gscoreEnglish ?? label.textContent).trim() === says) return;
+  label.textContent = says;
+  if (typeof translateDOM === "function") translateDOM(label);
 }
 
 // setMouseWrites switches between pointing and writing, and remembers which.
@@ -13897,8 +13915,11 @@ function setMouseWrites(on) {
     /* a private window may refuse; it still holds for this session */
   }
   markViewTicks();
+  // The entry has changed its name, and the application's own menu bar is
+  // made from the names.
+  rebuildNativeMenus();
   status(on
-    ? "Writing with the mouse — a click writes a note, shift picks one up"
+    ? "Writing with the mouse — a click writes a note, shift-click picks music up, and the band above a bar picks the bar"
     : "Pointing with the mouse — a click picks music up, and the keyboard writes");
 }
 

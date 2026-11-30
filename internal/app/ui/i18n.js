@@ -855,6 +855,7 @@ const MESSAGES = {
   "Write the bar out": "Écrire la mesure en toutes notes",
   "Write the note the palette is showing": "Écrire la note affichée dans la palette",
   "Write with the mouse": "Écrire à la souris",
+  "Write with the keyboard": "Écrire au clavier",
   "Writing": "Écriture",
   "Written by hand…": "Écrite à la main…",
   "Your symbols": "Vos symboles",

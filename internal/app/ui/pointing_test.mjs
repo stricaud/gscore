@@ -41,7 +41,7 @@ test("a click points, unless writing with the mouse is on", () => {
     "a click that picks something up can still stack a pitch on it");
 });
 
-test("the switch starts off, is remembered, and ticks its menu", () => {
+test("the switch starts off, is remembered, and names its menu entry", () => {
   assert.ok(/mouseWrites: false,/.test(src),
     "the mouse writes by default, which is the thing being changed");
 
@@ -52,13 +52,72 @@ test("the switch starts off, is remembered, and ticks its menu", () => {
   const load = grab("loadMouseWrites");
   assert.ok(load.includes("localStorage.getItem"), "nothing brings the choice back");
 
-  assert.ok(html.includes('id="mouse-tick"'), "the menu item has no tick");
-  const ticks = grab("markViewTicks");
-  assert.ok(ticks.includes("#mouse-tick"), "the tick is never filled in");
+  // The menu says which way it is set by what the entry is called.
+  assert.match(html,
+    /data-action="note-input"><span id="mouse-writes-label">Write with the mouse<\/span>/);
+  assert.ok(grab("markViewTicks").includes("markMouseWrites()"),
+    "the entry is never given its name");
 
   // And the menu item is wired to the switch rather than to a help line.
   const act = src.match(/case "note-input":[\s\S]*?break;/)[0];
   assert.ok(act.includes("setMouseWrites("), "the menu item still only explains itself");
+});
+
+// While the mouse writes, the entry is the way back and is called that. It
+// was "Write with the mouse" either way with a tick beside it, and the menu
+// bar the Mac application draws shows the words and not the tick: there was
+// nothing to say the mouse was writing, and no way back to be seen.
+test("the entry is called for the way it goes to", () => {
+  const i18n = readFileSync(new URL("./i18n.js", import.meta.url), "utf8");
+  const page = (lang) => {
+    // One text node in a span, which is all the entry's name is.
+    const node = { nodeType: 3, nodeValue: "Write with the mouse" };
+    const label = {
+      nodeType: 1, tagName: "SPAN", childNodes: [node],
+      hasAttribute: () => false, getAttribute: () => null,
+      get firstChild() { return this.childNodes[0]; },
+      get textContent() { return this.childNodes[0].nodeValue; },
+      set textContent(v) { this.childNodes = [{ nodeType: 3, nodeValue: v }]; },
+    };
+    const state = { mouseWrites: false };
+    const told = [];
+    const api = new Function("state", "$", "document", "localStorage",
+      "markViewTicks", "rebuildNativeMenus", "status",
+      i18n + `\nsetLanguage("${lang}", { languages: [] });\n` +
+      grab("markMouseWrites") + "\n" + grab("setMouseWrites") +
+      "\nreturn { markMouseWrites, setMouseWrites, translateDOM };")(
+      state, (sel) => (sel === "#mouse-writes-label" ? label : null), {},
+      { setItem() {} }, () => {}, () => told.push(label.textContent), () => {});
+    // As the page is when it opens: put into the language once.
+    api.translateDOM(label, {});
+    // markViewTicks is what calls it in the page; here it is called as
+    // setMouseWrites would have it called, before the bar is told.
+    const set = (on) => { state.mouseWrites = on; api.markMouseWrites(); };
+    return { label, set, api, state, told };
+  };
+
+  const en = page("en");
+  assert.equal(en.label.textContent, "Write with the mouse");
+  en.set(true);
+  assert.equal(en.label.textContent, "Write with the keyboard");
+  en.set(false);
+  assert.equal(en.label.textContent, "Write with the mouse");
+
+  const fr = page("fr");
+  assert.equal(fr.label.textContent, "Écrire à la souris");
+  fr.set(true);
+  assert.equal(fr.label.textContent, "Écrire au clavier");
+  // Said again and nothing changes: the French is not looked up as English.
+  fr.set(true);
+  assert.equal(fr.label.textContent, "Écrire au clavier");
+  fr.set(false);
+  assert.equal(fr.label.textContent, "Écrire à la souris");
+
+  // The application's own menu bar is made from the names, so it is told.
+  const set = grab("setMouseWrites");
+  assert.ok(set.indexOf("markViewTicks()") < set.indexOf("rebuildNativeMenus()"),
+    "the menu bar is read before the entry has its new name");
+  assert.ok(i18n.includes('"Write with the keyboard":'), "the way back has no French");
 });
 
 // startOfSelection, with a performance and whatever is picked up.

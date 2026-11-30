@@ -770,7 +770,7 @@ func TestNoFrenchIsLeftBehind(t *testing.T) {
 	// across several lines of markup and the dictionary keys it as one.
 	all := regexp.MustCompile(`\s+`).ReplaceAllString(
 		readUI(t, "index.html")+readUI(t, "palette.js")+readUI(t, "app.js")+
-			knobWords(), " ")
+			readUI(t, "firstscore.js")+knobWords(), " ")
 	// What script puts on the screen itself, which is in neither table.
 	spoken := map[string]bool{
 		"Change": true, "Taken by": true, "reset": true,

@@ -152,6 +152,18 @@ type settings struct {
 	Assistant   assistantSettings `json:"assistant,omitempty"`
 	NoteColours map[string]string `json:"noteColours,omitempty"`
 
+	// NoFirstScore keeps the guide to a first score from coming up when
+	// gscore starts.
+	//
+	// It comes up by default, which is why this is the negative: somebody
+	// who has never written a score in gscore is met by an empty staff and
+	// forty menus, and the guide is what walks them from the one to four
+	// bars of music. Once is enough for most, and the guide carries the box
+	// that says so. Kept here and not in the page, because the page of the
+	// application is at a new address every time it starts and remembers
+	// nothing of the last one.
+	NoFirstScore bool `json:"noFirstScore,omitempty"`
+
 	// UIScale is how big the interface is drawn, where one is the size it
 	// was designed at.
 	//
@@ -575,6 +587,9 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		if v, ok := r.URL.Query()["entrySound"]; ok && len(v) > 0 {
 			s.NoEntrySound = v[0] == "0"
 		}
+		if v, ok := r.URL.Query()["firstScore"]; ok && len(v) > 0 {
+			s.NoFirstScore = v[0] == "0"
+		}
 		if v, ok := r.URL.Query()["scanReader"]; ok && len(v) > 0 {
 			switch v[0] {
 			case "cpu", "":
@@ -695,6 +710,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"scorePDF":         SaveScorePDF(),
 		"trackBarlines":    TrackBarlines(),
 		"entrySound":       EntrySound(),
+		"firstScore":       !loadSettings().NoFirstScore,
 		"scanReader":       scanReaderChoice(loadSettings()),
 		"scanCommand":      loadSettings().ScanCommand,
 		"scanEngine":       scanEngineReport(),

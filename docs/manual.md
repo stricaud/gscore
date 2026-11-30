@@ -2,7 +2,9 @@
 
 Everything Gscore does, in order, for when you want the detail rather than the tour.
 
-If you have not written anything yet, start with the
+If you have not written anything yet, start with
+<span class="menu-path">Help → Write your first score…</span>, which walks you
+through four bars for piano inside the program itself, or with the
 [quick start](quickstart.md) — it is twenty minutes and it covers the eighty
 per cent. This chapter is the other twenty, and it is meant to be dipped into
 rather than read straight through. Musical words are explained in the

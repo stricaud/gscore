@@ -1600,6 +1600,7 @@ async function action(name) {
     case "acc-sharp": await setAccidental("sharp", "Sharp"); break;
     case "acc-flat": await setAccidental("flat", "Flat"); break;
     case "shortcuts": await shortcutsDialog(); break;
+    case "first-score": firstScoreStart(); break;
     case "acc-natural": await setAccidental("natural", "Natural"); break;
     case "acc-dsharp": await setAccidental("double sharp", "Double sharp"); break;
     case "acc-dflat": await setAccidental("double flat", "Double flat"); break;
@@ -23330,6 +23331,9 @@ async function main() {
     // Whether a note is sounded as it is written. On unless it has been
     // turned off: see soundAsWritten.
     state.entrySound = kept.entrySound !== false;
+    // Whether the guide to a first score comes up by itself. It does until
+    // its own box says not to: see firstscore.js.
+    state.firstScore = kept.firstScore !== false;
     // The piano that shows what is played, where it was left on.
     try {
       if (localStorage.getItem("gscore.playKeys") === "1") {
@@ -23482,6 +23486,9 @@ async function main() {
   setupEmbedMessages();
   announceToParent();
   await startTab();
+  // Last, when the score this page is about is the one on the screen: the
+  // guide to a first score looks at it to decide whether it is wanted.
+  if (typeof firstScoreBoot === "function") firstScoreBoot();
 }
 
 // startTab is this page saying to the tabs it is up, and running the command
@@ -25235,6 +25242,11 @@ const MENU_DRAWINGS = {
     '<path d="M8.5 9.2 13 6.8v10.4l-4.5-2.4z"/>' +
     '<path d="M17 4v15.5"/>' +
     '<path d="M17 13.4c2.2-2.2 5.2-1 4.2 1.6-.7 1.8-2.7 3-4.2 4.5"/>',
+
+  // A first score: a page with its first note on it and a star, for new.
+  "first-score": '<path d="M5 3.5h9.5L19 8v12.5H5z"/><path d="M14.5 3.5V8H19" opacity=".6"/>' +
+    '<circle cx="10.3" cy="16.2" r="1.8" fill="currentColor" stroke="none"/>' +
+    '<path d="M12.2 16.2V10.5"/>',
 
   // Words under the staff, which is where lyrics go.
   "set-lyrics": '<path d="M3 4.5h18M3 7.5h18M3 10.5h18" opacity=".7"/>' +

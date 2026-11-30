@@ -5103,6 +5103,13 @@ paths:
           schema: { type: string }
         - { name: scorePDF, in: query, schema: { type: string, enum: ["0", "1"] } }
         - { name: trackBarlines, in: query, schema: { type: string, enum: ["0", "1"] } }
+        - name: firstScore
+          in: query
+          description: >-
+            Whether the guide to a first score comes up when gscore starts on
+            an empty score: `0` is the box in the guide that says not to show
+            it again. It stays under Help either way.
+          schema: { type: string, enum: ["0", "1"] }
         - { name: lang, in: query, schema: { type: string } }
         - name: scanReader
           in: query

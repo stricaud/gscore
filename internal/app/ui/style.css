@@ -3284,3 +3284,116 @@ dialog.wide { max-width: min(96vw, 1100px); }
 .pageorder li { display: flex; align-items: center; gap: 0.5em; padding: 0.15em 0; }
 .pageorder li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pageorder li button { padding: 0 0.5em; line-height: 1.4; }
+
+/* The guide to a first score: Help ▸ Write your first score. See
+   firstscore.js.
+
+   A panel in the corner and not a window in the middle: what it talks about
+   is the score, the menus and the dialogs, and all of them have to stay in
+   reach while it talks. It is a popover where the browser has them, so that
+   it sits above the dialogs its steps open, and the rules below undo what a
+   popover looks like when nothing says otherwise. */
+#firstscore {
+  position: fixed;
+  inset: auto calc(18px * var(--ui-scale)) calc(40px * var(--ui-scale)) auto;
+  margin: 0;
+  box-sizing: border-box;
+  width: calc(372px * var(--ui-scale));
+  max-width: calc(100vw - 24px);
+  height: auto;
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  padding: 0 calc(14px * var(--ui-scale)) calc(12px * var(--ui-scale));
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, .38);
+  font-size: calc(13px * var(--ui-scale));
+  line-height: 1.45;
+  z-index: 900;
+}
+#firstscore[hidden] { display: none; }
+#firstscore-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 0 calc(-14px * var(--ui-scale));
+  padding: calc(6px * var(--ui-scale)) calc(8px * var(--ui-scale)) 0 calc(14px * var(--ui-scale));
+  color: var(--muted);
+  font-size: calc(11px * var(--ui-scale));
+  letter-spacing: .04em; text-transform: uppercase;
+  cursor: grab; user-select: none; -webkit-user-select: none;
+  touch-action: none;
+}
+#firstscore-head:active { cursor: grabbing; }
+#firstscore-close {
+  font: inherit; font-size: calc(13px * var(--ui-scale));
+  border: 0; background: none; color: var(--muted);
+  padding: 2px 6px; border-radius: 4px; cursor: pointer;
+}
+#firstscore-close:hover { background: var(--panel-dark); color: var(--ink); }
+#firstscore-title {
+  margin: calc(2px * var(--ui-scale)) 0 calc(6px * var(--ui-scale));
+  font-size: calc(17px * var(--ui-scale)); line-height: 1.25;
+}
+#firstscore-body p { margin: calc(6px * var(--ui-scale)) 0; }
+#firstscore-body kbd {
+  color: var(--ink); border: 1px solid var(--line);
+  padding: 0 4px; white-space: nowrap;
+}
+/* A menu entry, said as the way to it. */
+.firstscore-path {
+  font-weight: 600; white-space: nowrap;
+  background: var(--accent-soft); color: var(--paper-ink);
+  border-radius: 4px; padding: 0 5px;
+}
+#firstscore-todos { margin: calc(8px * var(--ui-scale)) 0; padding: 0; list-style: none; }
+#firstscore-todos li {
+  position: relative;
+  margin: calc(5px * var(--ui-scale)) 0;
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale)) calc(4px * var(--ui-scale)) calc(26px * var(--ui-scale));
+  border-radius: 6px;
+}
+/* The box each thing to do is ticked in. */
+#firstscore-todos li::before {
+  content: "";
+  position: absolute; left: calc(5px * var(--ui-scale)); top: calc(6px * var(--ui-scale));
+  width: calc(13px * var(--ui-scale)); height: calc(13px * var(--ui-scale));
+  box-sizing: border-box;
+  border: 1.5px solid var(--line); border-radius: 50%;
+}
+#firstscore-todos li.now { background: var(--accent-soft); color: var(--paper-ink); }
+#firstscore-todos li.now::before { border-color: var(--accent); }
+#firstscore-todos li.done { color: var(--muted); }
+#firstscore-todos li.done::before {
+  content: "✓"; border: 0; color: #2e9e44; font-weight: 700;
+  line-height: calc(13px * var(--ui-scale)); text-align: center;
+}
+.firstscore-cursor { color: var(--muted); font-size: calc(12px * var(--ui-scale)); }
+.firstscore-cursor b { color: var(--ink); }
+.firstscore-note {
+  border-left: 3px solid var(--mark);
+  padding-left: calc(8px * var(--ui-scale));
+  font-size: calc(12px * var(--ui-scale));
+}
+#firstscore-done { color: #2e9e44; font-weight: 700; }
+#firstscore-foot {
+  display: flex; align-items: center; gap: calc(8px * var(--ui-scale));
+  margin-top: calc(10px * var(--ui-scale));
+  padding-top: calc(8px * var(--ui-scale));
+  border-top: 1px solid var(--line);
+}
+#firstscore-off-label {
+  flex: 1; display: flex; align-items: center; gap: 5px;
+  color: var(--muted); font-size: calc(11px * var(--ui-scale)); line-height: 1.25;
+}
+.firstscore-buttons { display: flex; gap: 6px; flex: none; }
+.firstscore-buttons button {
+  font: inherit; padding: 4px 12px;
+  border: 1px solid var(--line); border-radius: 5px;
+  background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap;
+}
+.firstscore-buttons button.primary {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+}
+.firstscore-buttons button[hidden] { display: none; }

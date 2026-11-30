@@ -17,6 +17,13 @@ program — not a demo, not a cut-down version — and everything below works in
 it. Only the bits that touch your disk behave differently, and those are
 pointed out as we come to them.</p>
 
+<p class="tip"><b>Rather be shown?</b> The first time Gscore opens, a guide
+comes up in the corner and walks you through a first score — a piano, a
+title, a key, an upbeat, chords in both hands — ringing each thing to click
+and ticking each step off as you do it. It is under
+<span class="menu-path">Help → Write your first score…</span> whenever you
+want it again, and its own box says not to show it at the start.</p>
+
 ## 1. Open it and look around
 
 <figure class="shot">

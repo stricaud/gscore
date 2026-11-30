@@ -476,10 +476,13 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 			a.mu.RUnlock()
 			var lock desktop.Lock
 			var password string
-			path, lock, password = desktop.SavePanel(dir, name, lockable, locked)
+			path, lock, password = desktop.SavePanel(dir, savePanelName(name, lockable), lockable, locked)
 			if path == "" {
 				writeJSON(w, map[string]any{"cancelled": true})
 				return
+			}
+			if lockable {
+				path = asGscore(path)
 			}
 			if lockable {
 				a.mu.Lock()
@@ -924,6 +927,30 @@ func (a *App) suggestedName() string {
 		}
 	}
 	return b.String() + ".gscore"
+}
+
+// savePanelName is the name the Mac's save panel is opened on, where the
+// panel has been told the file is a .gscore: the name without its
+// extension.
+//
+// The panel puts the extension on itself when it knows the type. Given
+// "untitled.gscore" as well, it took the whole of that for the part before
+// the extension and showed "untitled.gscore.gscore", which is what the file
+// was then called unless somebody noticed and rubbed half of it out.
+func savePanelName(name string, typed bool) string {
+	if ext := filepath.Ext(name); typed && strings.EqualFold(ext, ".gscore") {
+		return strings.TrimSuffix(name, ext)
+	}
+	return name
+}
+
+// asGscore is a path that ends in .gscore, for the panel that was left to
+// put the extension on and, on some system, does not.
+func asGscore(path string) string {
+	if strings.EqualFold(filepath.Ext(path), ".gscore") {
+		return path
+	}
+	return path + ".gscore"
 }
 
 // saveDialog shows the system's save panel.

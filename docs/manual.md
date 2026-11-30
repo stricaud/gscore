@@ -442,7 +442,9 @@ family and gives the piano its two staves.
 After that, <span class="menu-path">Staff</span> adds, removes, hides,
 reorders, and joins staves with a brace (one instrument) or a bracket (a
 family). **Set instrument…** decides what a staff sounds like and what counts
-as out of its range.
+as out of its range. **Instrument key…** sets the key the instrument is in by
+itself — in B♭, a major ninth lower — for a part the list does not have in
+that key; only that staff's notes and signature move.
 
 Hiding a staff is how you get the rest of the orchestra out of the way. A
 hidden staff is not drawn and not played — hearing what you have just put away

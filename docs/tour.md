@@ -155,6 +155,10 @@ back.
 
 - **Set instrument…** — what this staff *is*, which decides what it sounds
   like and what counts as out of range.
+- **Instrument key…** — the key that instrument is in, where the list does
+  not have it in the one your part is written in: in B♭, in E♭, in F, and
+  how far below or above what is written it sounds. The staff's own notes
+  and signature move; nobody else's do.
 - **Lyrics…** (<kbd>l</kbd>) — type the verse the way you would write it:
   `Folks in dusk-y "Hah-lum", Nev-er sad nor sol-emn,`. Syllables are handed
   to the notes in order, hyphens break a word across notes, `days;_` holds a

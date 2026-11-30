@@ -1818,6 +1818,7 @@ async function action(name) {
     case "set-instrument":
       await setInstrumentDialog();
       break;
+    case "instrument-key": await instrumentKeyDialog(); break;
     case "add-staff": await addStaffDialog(); break;
     case "add-grand-staff": await addGrandStaff(); break;
     case "pair-notation": await pairNotation(); break;
@@ -13388,6 +13389,156 @@ async function setInstrumentDialog() {
   // Changing what a staff is, which is not the same question as how it
   // is written: that is Staff ▸ Write as tablature, on the staff itself.
   await setStaffProperty("sound", soundChosen(v).sound);
+}
+
+// INSTRUMENT_KEYS are the keys an instrument can be in: what is sent for
+// each, what it is called, and how far above a C its note is, in steps of
+// the staff and in semitones. Both, because the semitones say what is heard
+// and the steps how it is spelled: six semitones is F sharp here and would
+// be G flat a step further on.
+const INSTRUMENT_KEYS = [
+  { name: "C", shown: "in C", steps: 0, semis: 0 },
+  { name: "Db", shown: "in D♭", steps: 1, semis: 1 },
+  { name: "D", shown: "in D", steps: 1, semis: 2 },
+  { name: "Eb", shown: "in E♭", steps: 2, semis: 3 },
+  { name: "E", shown: "in E", steps: 2, semis: 4 },
+  { name: "F", shown: "in F", steps: 3, semis: 5 },
+  { name: "F#", shown: "in F♯", steps: 3, semis: 6 },
+  { name: "G", shown: "in G", steps: 4, semis: 7 },
+  { name: "Ab", shown: "in A♭", steps: 5, semis: 8 },
+  { name: "A", shown: "in A", steps: 5, semis: 9 },
+  { name: "Bb", shown: "in B♭", steps: 6, semis: 10 },
+  { name: "B", shown: "in B", steps: 6, semis: 11 },
+];
+
+// INSTRUMENT_OCTAVES are which of that note it is, counted in octaves down
+// from the one just under what is written: 0 is a trumpet's B flat, 1 a
+// tenor saxophone's, 2 a sousaphone's, and -1 the small clarinet's E flat
+// above. From a glockenspiel to a contrabass clarinet.
+const INSTRUMENT_OCTAVES = [-2, -1, 0, 1, 2, 3];
+
+// heardIn is what a written middle C sounds as on an instrument in a key,
+// so many octaves down: the pitch by name, which is what the staff is
+// asked for, and how far from the C it is.
+function heardIn(key, down) {
+  const below = key.semis === 0 ? down : down + 1;
+  const steps = key.steps - 7 * below;
+  return {
+    name: key.name + (4 + Math.floor(steps / 7)),
+    steps, semis: key.semis - 12 * below,
+  };
+}
+
+// instrumentKeyOf reads a staff's transposition back into those two
+// answers, which is what the dialog opens on.
+function instrumentKeyOf(semitones) {
+  const pc = ((semitones % 12) + 12) % 12;
+  const key = INSTRUMENT_KEYS.findIndex((k) => k.semis === pc);
+  const below = Math.round((pc - semitones) / 12);
+  return { key, down: pc === 0 ? below : below - 1 };
+}
+
+// intervalSaid is an interval in words: "a major ninth lower".
+//
+// Made of pieces that are each looked up, so that it can be said in
+// another language without a line in the dictionary for every interval at
+// every octave.
+function intervalSaid(steps, semis) {
+  if (steps === 0 && semis === 0) return t("as written");
+  const way = t(steps > 0 || (steps === 0 && semis > 0) ? "higher" : "lower");
+  const octaves = Math.floor(Math.abs(steps) / 7);
+  const within = Math.abs(steps) % 7;
+  const size = Math.abs(semis) - 12 * octaves;
+  const named = [
+    null,
+    { 1: "a minor second", 2: "a major second" },
+    { 3: "a minor third", 4: "a major third" },
+    { 5: "a perfect fourth", 6: "an augmented fourth" },
+    { 6: "a diminished fifth", 7: "a perfect fifth" },
+    { 8: "a minor sixth", 9: "a major sixth" },
+    { 10: "a minor seventh", 11: "a major seventh" },
+  ][within];
+  const many = ["", "an octave", "two octaves", "three octaves",
+                "four octaves"][octaves] || `${octaves} octaves`;
+  // Written out, each of them, and not put together from the one above:
+  // these are the words the dictionary is looked up by.
+  const manyAnd = ["", "an octave and", "two octaves and",
+                   "three octaves and", "four octaves and"][octaves] ||
+    `${octaves} octaves and`;
+  const ninth = { 1: "a minor ninth", 2: "a major ninth" }[size];
+  const name = (named && named[size]) || `${size} semitones`;
+  let words;
+  if (within === 0) words = t(many);
+  else if (octaves === 0) words = t(name);
+  else if (octaves === 1 && within === 1 && ninth) words = t(ninth);
+  else words = t(manyAnd) + " " + t(name);
+  return words + " " + way;
+}
+
+// instrumentKeyDialog sets the key a staff's instrument is in, by itself.
+//
+// Set instrument… brings a key with it, and that was the only way to get
+// one: a staff could be in B flat only if the list had an instrument that
+// was. A band writes its euphonium and its sousaphone in B flat in the
+// treble clef, the list had both at concert pitch, and the part that read
+// no flats sat on a staff that printed two — which could only be taken
+// off by changing the key of the whole piece.
+async function instrumentKeyDialog() {
+  const part = state.selection?.part ?? 0;
+  const staff = state.info?.parts?.[part];
+  if (!staff) return;
+  if (staff.clef === "percussion") {
+    status("A drum staff reads no pitches, so it is in no key");
+    return;
+  }
+  const dlg = $("#instkey");
+  const note = $("#instkey-note");
+  const octave = $("#instkey-octave");
+  $("#instkey-where").textContent = staff.name ? staff.name + "." : t("This staff.");
+
+  note.innerHTML = INSTRUMENT_KEYS.map((k, i) =>
+    `<option value="${i}">${escapeHTML(t(k.shown))}</option>`).join("");
+  const fill = (down) => {
+    const key = INSTRUMENT_KEYS[Number(note.value)];
+    octave.innerHTML = INSTRUMENT_OCTAVES.map((d) => {
+      const h = heardIn(key, d);
+      return `<option value="${d}">` +
+        `${escapeHTML(intervalSaid(h.steps, h.semis))}</option>`;
+    }).join("");
+    octave.value = String(down);
+  };
+  const now = instrumentKeyOf(staff.transposeSemitones || 0);
+  note.value = String(now.key);
+  fill(Math.min(3, Math.max(-2, now.down)));
+  // Another key, the same distance down: a staff a tone below what it
+  // reads, changed to E flat, is the sixth below and not the third above.
+  note.onchange = () => fill(Number(octave.value));
+
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.showModal();
+  });
+  if (answer !== "ok") {
+    status("Ready");
+    return;
+  }
+
+  const key = INSTRUMENT_KEYS[Number(note.value)];
+  const heard = heardIn(key, Number(octave.value));
+  const res = await fetch(
+    `/api/staff?part=${part}&transposition=${encodeURIComponent(heard.name)}`,
+    { method: "POST" });
+  if (!res.ok) {
+    status("Could not change the staff: " + (await res.text()).trim());
+    return;
+  }
+  await refreshScore();
+  status(`${staff.name || t("This staff")}: ${t(key.shown)}, ` +
+    intervalSaid(heard.steps, heard.semis));
 }
 
 // openBarlinePicker asks what the clicked barline should be.
@@ -25017,6 +25168,13 @@ const MENU_DRAWINGS = {
   "set-instrument": '<path d="M3.2 10.3h11.3v3.4H3.2a1.7 1.7 0 0 1 0-3.4z"/>' +
     '<path d="M14.5 8 21.5 4.5v15L14.5 16z"/>' +
     '<path d="M6.6 10.3V7M9.8 10.3V7M13 10.3V7"/>',
+
+  // The same instrument and a flat after it: the instrument in B flat.
+  // Smaller than the one above, or the two entries are one picture.
+  "instrument-key": '<path d="M2.8 10.6h5.7v2.8H2.8a1.4 1.4 0 0 1 0-2.8z"/>' +
+    '<path d="M8.5 9.2 13 6.8v10.4l-4.5-2.4z"/>' +
+    '<path d="M17 4v15.5"/>' +
+    '<path d="M17 13.4c2.2-2.2 5.2-1 4.2 1.6-.7 1.8-2.7 3-4.2 4.5"/>',
 
   // Words under the staff, which is where lyrics go.
   "set-lyrics": '<path d="M3 4.5h18M3 7.5h18M3 10.5h18" opacity=".7"/>' +

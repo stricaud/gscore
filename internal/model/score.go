@@ -1796,6 +1796,34 @@ func (t Transposition) Unapply(p Pitch) Pitch {
 	return p.Transpose(-t.Steps(), -t.Semitones())
 }
 
+// TranspositionHeard is the transposition of a staff on which a written
+// middle C sounds as the pitch given: the B flat below it for a trumpet, the
+// E flat a sixth below for an alto saxophone, middle C itself for a staff
+// that sounds as it is written.
+//
+// Which is how a player says it — "in B flat" — with the octave the name
+// leaves out. It is what lets a staff be put in a key no instrument in the
+// catalogue brought with it: a part in B flat for an instrument that the
+// catalogue only knows at concert pitch could otherwise not be written
+// down at all.
+func TranspositionHeard(heard Pitch) Transposition {
+	steps := heard.DiatonicIndex()
+	semis := heard.MIDI() - Pitch{Step: StepC, Octave: 4}.MIDI()
+	// Whole octaves apart from the rest, toward nothing, so that a tone
+	// below is a tone below and not a seventh above with an octave off.
+	octaves := steps / 7
+	return Transposition{
+		Diatonic:     steps - 7*octaves,
+		Chromatic:    semis - 12*octaves,
+		OctaveChange: octaves,
+	}
+}
+
+// Heard is what a written middle C sounds as: TranspositionHeard, read back.
+func (t Transposition) Heard() Pitch {
+	return t.Apply(Pitch{Step: StepC, Octave: 4})
+}
+
 // Fifths is how far around the circle the written key moves.
 //
 // A key signature is not transposed by moving its accidentals: it is a point

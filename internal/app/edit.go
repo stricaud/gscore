@@ -2410,6 +2410,51 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// The key the instrument is in, said by itself: what is heard when the
+	// staff reads middle C.
+	//
+	// An instrument brings its own, above, and that was the only way to
+	// set one — so a staff could be in B flat only if the catalogue had an
+	// instrument that was. A band's euphonium and sousaphone parts are in
+	// B flat in the treble clef and the catalogue's were at concert pitch,
+	// which left a part that read no flats on a staff that printed two,
+	// and the only way to take them off was to change the key of the piece
+	// under every other staff. After the instrument, so that asking for
+	// both gets the instrument and then the key it is to be read in.
+	//
+	// The music is moved, as it is when the instrument changes: what is
+	// printed goes where its player needs it, so that what is heard stays.
+	if v := strings.TrimSpace(q.Get("transposition")); v != "" {
+		if p.Clef == model.Percussion {
+			http.Error(w, "a drum staff reads no pitches, so it is in no key",
+				http.StatusBadRequest)
+			return
+		}
+		heard, hasOctave, ok := model.ParsePitch(v)
+		if !ok {
+			http.Error(w, v+" is not a pitch — say what a written middle C "+
+				"sounds as: Bb3 for a trumpet, Eb3 for an alto sax, C4 for "+
+				"a staff that sounds as written", http.StatusBadRequest)
+			return
+		}
+		if !hasOctave {
+			// "In B flat" with no more said is the B flat below: the one
+			// nearest under the C that is written.
+			heard.Octave = 3
+			if heard.Step == model.StepC {
+				heard.Octave = 4
+			}
+		}
+		want := model.TranspositionHeard(heard)
+		if s := want.Semitones(); s < -48 || s > 36 {
+			http.Error(w, v+" is further from what is written than any "+
+				"instrument reads", http.StatusBadRequest)
+			return
+		}
+		retranspose(p, p.Transpose, want)
+		p.Transpose = want
+		changed = append(changed, "transposition")
+	}
 	// Written as tablature, or back on a staff of pitches.
 	//
 	// Not a change to the music. The notes keep their pitches — that is

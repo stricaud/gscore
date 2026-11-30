@@ -573,6 +573,7 @@
       <hr>
       <button data-action="staff-lines"><span>Staff lines…</span></button>
       <button data-action="set-instrument"><span>Set instrument…</span></button>
+      <button data-action="instrument-key"><span>Instrument key…</span></button>
       <button data-action="set-lyrics"><span>Lyrics…</span><kbd>L</kbd></button>
       <button data-action="fingering"><span>Show fingering</span><kbd>F2</kbd></button>
       <hr>
@@ -2708,6 +2709,26 @@
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary">Write it</button>
       <button value="remove" type="submit" formnovalidate>Remove</button>
+      <button value="cancel" type="submit" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="instkey">
+  <h2>Instrument key</h2>
+  <p class="small" id="instkey-where">This staff.</p>
+  <form method="dialog" id="instkey-form">
+    <!-- Two questions, because the key alone does not say which
+         instrument: an alto saxophone and a small clarinet are both in
+         E flat, a sixth below what they read and a third above it. -->
+    <label class="tempo-bar" for="instkey-note">The instrument is
+      <select id="instkey-note"></select></label>
+    <label class="tempo-bar" for="instkey-octave">and sounds
+      <select id="instkey-octave"></select></label>
+    <p class="small">What is written on this staff moves so that what is
+       heard does not. No other staff is changed.</p>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">OK</button>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>
     </div>
   </form>

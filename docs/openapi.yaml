@@ -3685,6 +3685,18 @@ paths:
             the range as well as what plays it. Takes precedence over
             `instrument`.
           schema: { type: string }
+        - name: transposition
+          in: query
+          description: >
+            The key the staff's instrument is in, as the pitch a written
+            middle C sounds: `Bb3` for a trumpet in B flat, `Bb2` for a tenor
+            saxophone, `Eb3` for an alto, `F3` for a horn, `C4` for a staff
+            that sounds as written. With no octave it is the one just under
+            the written C. For an instrument the catalogue does not have in
+            that key; `sound` already brings its own. The staff's notes and
+            key signature are rewritten so that what is heard stays the
+            same, and no other staff is changed.
+          schema: { type: string }
         - name: tab
           in: query
           description: >

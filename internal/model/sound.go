@@ -260,6 +260,7 @@ var sounds = map[string]soundInfo{
 	"brass.tuba.bass":           pitched("bass tuba", Tuba, 28, 67, 31, 60),
 	"brass.tuba.subcontrabass":  pitched("subcontrabass tuba", Tuba, 20, 55, 22, 50),
 	"brass.sousaphone":          pitched("sousaphone", Tuba, 26, 65, 29, 58),
+	"brass.sousaphone.bflat":    pitched("sousaphone in B♭", Tuba, 26, 65, 29, 58),
 	"brass.cimbasso":            pitched("cimbasso", Tuba, 29, 65, 31, 60),
 	"brass.ophicleide":          pitched("ophicleide", Tuba, 31, 70, 34, 65),
 	"brass.serpent":             pitched("serpent", Tuba, 31, 70, 34, 65),
@@ -525,6 +526,8 @@ var transposeFor = map[string]Transposition{
 	// piece's key — which could not be taken off again without taking
 	// every other staff out of its key too.
 	"brass.euphonium.bflat": {Diatonic: -1, Chromatic: -2, OctaveChange: -1},
+	// And the sousaphone the same way, which is an octave lower again.
+	"brass.sousaphone.bflat": {Diatonic: -1, Chromatic: -2, OctaveChange: -2},
 
 	// In E flat, an octave and a major sixth below.
 	"wind.reed.saxophone.baritone":   {Diatonic: -5, Chromatic: -9, OctaveChange: -1},

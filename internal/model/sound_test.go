@@ -147,3 +147,43 @@ func TestADrumStaffIsUnpitchedEitherWay(t *testing.T) {
 		t.Error("the timpani were taken for unpitched")
 	}
 }
+
+// A transposition said the way a player says it — what a written middle C
+// sounds as — is the interval the table has for the instrument that is in
+// that key, and every interval in the table can be said that way and read
+// back as itself.
+func TestATranspositionIsTheNoteAWrittenCSoundsAs(t *testing.T) {
+	for _, tc := range []struct{ heard, sound string }{
+		{"Bb3", "brass.trumpet.bflat"},
+		{"Bb2", "wind.reed.saxophone.tenor"},
+		{"Bb2", "brass.euphonium.bflat"},
+		{"Bb1", "brass.sousaphone.bflat"},
+		{"Eb3", "wind.reed.saxophone.alto"},
+		{"Eb2", "wind.reed.saxophone.baritone"},
+		{"Eb4", "wind.reed.clarinet.eflat"},
+		{"A3", "wind.reed.clarinet.a"},
+		{"F3", "brass.french-horn"},
+		{"G3", "wind.flutes.flute.alto"},
+		{"D4", "brass.trumpet.d"},
+		{"C5", "wind.flutes.flute.piccolo"},
+		{"C3", "pluck.guitar"},
+	} {
+		p, _, ok := ParsePitch(tc.heard)
+		if !ok {
+			t.Fatalf("%s is not a pitch", tc.heard)
+		}
+		want, _ := SoundTransposition(tc.sound)
+		if got := TranspositionHeard(p); got != want {
+			t.Errorf("a C that sounds %s is %+v; %s is %+v", tc.heard, got, tc.sound, want)
+		}
+	}
+	if got := TranspositionHeard(Pitch{Step: StepC, Octave: 4}); !got.IsZero() {
+		t.Errorf("a C that sounds middle C transposes %+v", got)
+	}
+	for id, want := range transposeFor {
+		got := TranspositionHeard(want.Heard())
+		if got.Steps() != want.Steps() || got.Semitones() != want.Semitones() {
+			t.Errorf("%s: %+v read back as %+v", id, want, got)
+		}
+	}
+}

@@ -174,6 +174,7 @@ var catalogue = []struct {
 	{GroupBrass, "brass.tuba.bass"},
 	{GroupBrass, "brass.tuba.subcontrabass"},
 	{GroupBrass, "brass.sousaphone"},
+	{GroupBrass, "brass.sousaphone.bflat"},
 	{GroupBrass, "brass.cimbasso"},
 	{GroupBrass, "brass.group"},
 	{GroupBrass, "brass.natural-horn"},

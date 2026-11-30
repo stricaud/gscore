@@ -94,6 +94,7 @@ var scoreOrder = []string{
 	"brass.tuba.bass",
 	"brass.tuba.subcontrabass",
 	"brass.sousaphone",
+	"brass.sousaphone.bflat",
 	"brass.cimbasso",
 
 	// Percussion. The timpani first and on their own — they are the one

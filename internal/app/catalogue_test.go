@@ -391,3 +391,94 @@ func TestAEuphoniumInBFlatReadsTheTrebleClefAndNoFlats(t *testing.T) {
 			concert.Key.Fifths, concert.Transpose)
 	}
 }
+
+// A band's sousaphone part, like its euphonium's: the treble clef, no flats
+// in a piece in B flat, and two octaves and a tone above what comes out.
+func TestASousaphoneInBFlatReadsTheTrebleClefAndNoFlats(t *testing.T) {
+	h := newHarness(t)
+	h.post("/api/setkey?fifths=-2")
+	h.post("/api/addstaff?sound=brass.sousaphone.bflat")
+
+	p := h.app.score.Parts[1]
+	if p.Clef != model.Treble || p.Key.Fifths != 0 || p.Name != "Sousaphone in B♭" {
+		t.Errorf("%q reads %v with %d fifths", p.Name, p.Clef, p.Key.Fifths)
+	}
+	h.post("/api/insert?part=1&measure=0&at=0&midi=46&dur=quarter")
+	if got := firstNote(t, h, 1).Pitch.MIDI(); got != 72 {
+		t.Errorf("a sounding B flat two octaves down is written as %d, want 72", got)
+	}
+}
+
+// The key an instrument is in can be set by itself, for the ones the
+// catalogue does not have in that key: any staff, any key, and nobody
+// else's staff moved by it.
+func TestAStaffCanBePutInAKeyOfItsOwn(t *testing.T) {
+	h := newHarness(t)
+	h.post("/api/setkey?fifths=-2") // B flat, as it sounds
+	h.post("/api/addstaff?sound=brass.tuba")
+	h.post("/api/insert?part=1&measure=0&at=0&midi=46&dur=quarter")
+
+	tuba := h.app.score.Parts[1]
+	if tuba.Key.Fifths != -2 || !tuba.Transpose.IsZero() {
+		t.Fatalf("the tuba starts with %d fifths, transposing %+v", tuba.Key.Fifths, tuba.Transpose)
+	}
+
+	h.post("/api/staff?part=1&transposition=Bb1")
+
+	if tuba.Key.Fifths != 0 {
+		t.Errorf("in B flat it reads %d fifths, want none", tuba.Key.Fifths)
+	}
+	n := firstNote(t, h, 1)
+	if n.Pitch.MIDI() != 72 {
+		t.Errorf("the note is written %d, want 72", n.Pitch.MIDI())
+	}
+	if got := tuba.Transpose.Apply(n.Pitch).MIDI(); got != 46 {
+		t.Errorf("and sounds %d, where it sounded 46", got)
+	}
+	if tuba.Sound != "brass.tuba" {
+		t.Errorf("it stopped being a tuba: %q", tuba.Sound)
+	}
+	if h.app.score.Parts[0].Key.Fifths != -2 {
+		t.Errorf("the first staff was moved to %d fifths", h.app.score.Parts[0].Key.Fifths)
+	}
+	if got := tuba.Transpose.Heard().String(); got != "Bb1" {
+		t.Errorf("a written middle C sounds %s, want Bb1", got)
+	}
+	// What the editor reads to open the dialog on the key the staff is in.
+	if got := h.partInfo(t, 1).TransposeSemitones; got != -26 {
+		t.Errorf("the editor is told %d semitones, want -26", got)
+	}
+
+	// A key with no octave is the one just under what is written, and
+	// concert pitch puts everything back.
+	h.post("/api/staff?part=1&transposition=Eb")
+	if tuba.Transpose != (model.Transposition{Diatonic: -5, Chromatic: -9}) {
+		t.Errorf("in E flat it transposes %+v", tuba.Transpose)
+	}
+	h.post("/api/staff?part=1&transposition=C4")
+	if !tuba.Transpose.IsZero() || tuba.Key.Fifths != -2 || firstNote(t, h, 1).Pitch.MIDI() != 46 {
+		t.Errorf("back at concert pitch: %+v, %d fifths, note %d",
+			tuba.Transpose, tuba.Key.Fifths, firstNote(t, h, 1).Pitch.MIDI())
+	}
+
+	if got := h.postFails("/api/staff?part=1&transposition=loud"); !strings.Contains(got, "not a pitch") {
+		t.Errorf("a key that is not one said %q", got)
+	}
+	h.post("/api/addstaff?sound=drum.group.set")
+	if got := h.postFails("/api/staff?part=2&transposition=Bb3"); !strings.Contains(got, "drum staff") {
+		t.Errorf("a drum staff put in B flat said %q", got)
+	}
+}
+
+// partInfo is what the editor is told about one staff.
+func (h *harness) partInfo(t *testing.T, part int) partInfo {
+	t.Helper()
+	var out info
+	if err := json.Unmarshal([]byte(h.get("/api/info")), &out); err != nil {
+		t.Fatal(err)
+	}
+	if part >= len(out.Parts) {
+		t.Fatalf("no staff %d among %d", part, len(out.Parts))
+	}
+	return out.Parts[part]
+}

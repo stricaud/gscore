@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stricaud/gscore/internal/model"
@@ -64,6 +65,65 @@ func TestTheWindowCanAskWhetherAVideoCanBeMade(t *testing.T) {
 	}
 }
 
+// gscore opened from the Finder is given the system's folders to look in and
+// no others, and the programs a package manager installed are in none of
+// them: they are found all the same.
+func TestProgramsAreFoundWhereThePathDoesNotLook(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a program is a script here, which Windows does not run")
+	}
+	brew, home := t.TempDir(), t.TempDir()
+	write := func(path string, mode os.FileMode) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(brew, "ffmpeg"), 0o755)
+	write(filepath.Join(brew, "rsvg-convert"), 0o755)
+	write(filepath.Join(brew, "notes.txt"), 0o644)
+	write(filepath.Join(home, "bin", "brew"), 0o755)
+	os.Mkdir(filepath.Join(brew, "folder"), 0o755)
+
+	old := programFolders
+	t.Cleanup(func() { programFolders = old })
+	programFolders = []string{filepath.Join(t.TempDir(), "nothing here"), brew, "~/bin"}
+	t.Setenv("HOME", home)
+	// The PATH a window is opened with, which has neither.
+	t.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+
+	ffmpeg, rsvg, missing := videoTools()
+	if ffmpeg != filepath.Join(brew, "ffmpeg") || rsvg != filepath.Join(brew, "rsvg-convert") || len(missing) != 0 {
+		t.Errorf("found %q and %q, missing %v", ffmpeg, rsvg, missing)
+	}
+	if got := findProgram("brew"); got != filepath.Join(home, "bin", "brew") {
+		t.Errorf("brew in the home folder is found at %q", got)
+	}
+	// What cannot be run is not a program, and what is not there is not found.
+	for _, name := range []string{"notes.txt", "folder", "gscore-no-such-program"} {
+		if got := findProgram(name); got != "" {
+			t.Errorf("%s is found at %q", name, got)
+		}
+	}
+	// The PATH is asked first.
+	first := t.TempDir()
+	write(filepath.Join(first, "ffmpeg"), 0o755)
+	t.Setenv("PATH", first)
+	if got := findProgram("ffmpeg"); got != filepath.Join(first, "ffmpeg") {
+		t.Errorf("ffmpeg on the PATH and elsewhere is found at %q", got)
+	}
+
+	// Where they are in none of these, the film says what is missing.
+	programFolders = nil
+	t.Setenv("PATH", t.TempDir())
+	if _, _, missing := videoTools(); len(missing) != 2 {
+		t.Errorf("with neither anywhere, missing is %v", missing)
+	}
+}
+
 // The keys sounding are pressed, in their staff's colour.
 func TestTheFilmsPianoPressesTheKeysSounding(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 1040, 100))
@@ -74,6 +134,59 @@ func TestTheFilmsPianoPressesTheKeysSounding(t *testing.T) {
 	}
 	if c := img.RGBAAt(22*20+10, 90); c != videoWhite {
 		t.Errorf("the B below it is %v, want an unpressed key", c)
+	}
+}
+
+// The piano is there unless it is asked not to be, and the music has its
+// room where it is not.
+func TestAFilmCanBeMadeWithoutThePiano(t *testing.T) {
+	if rec := readRecording(map[string][]string{}); rec.NoPiano {
+		t.Error("nothing said, and the film has no piano")
+	}
+	if rec := readRecording(map[string][]string{"piano": {"1"}}); rec.NoPiano {
+		t.Error("piano=1, and the film has no piano")
+	}
+	if rec := readRecording(map[string][]string{"piano": {"0"}}); !rec.NoPiano {
+		t.Error("piano=0, and the film still has its piano")
+	}
+	if with, without := filmRoom(true), filmRoom(false); without-with != videoKeys || without != videoH-2*videoMargin {
+		t.Errorf("the music has %d pixels with the piano and %d without", with, without)
+	}
+
+	// A frame while middle C sounds, with the keys and without them.
+	blank := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+	st := &stamp{word: blank}
+	for k := 0; k < stampFrames; k++ {
+		st.poses = append(st.poses, blank)
+	}
+	page := image.NewRGBA(image.Rect(0, 0, videoBand, 100))
+	for i := range page.Pix {
+		page.Pix[i] = 255
+	}
+	frameOf := func(piano bool) *image.RGBA {
+		f := &film{
+			pb:    Playback{Events: []Event{{Start: 0, Dur: 1, MIDI: 60}}},
+			scale: 10, top: videoMargin, tall: 100, wide: videoBand,
+			bands: map[int]*image.RGBA{0: page}, stamp: st,
+			path: []cursorPoint{{0, 50}}, piano: piano,
+		}
+		frame := image.NewRGBA(image.Rect(0, 0, videoW, videoH))
+		f.draw(frame, 0.5)
+		return frame
+	}
+	// Middle C is the 24th white key of 52, across the frame less its margins.
+	key := float64(videoW-2*videoMargin) / 52
+	x, y := videoMargin+int(23.5*key), videoH-30
+	if c := frameOf(true).RGBAAt(x, y); c != videoHands[0] {
+		t.Errorf("with the piano, middle C is %v, want the first staff's colour", c)
+	}
+	without := frameOf(false)
+	for y := videoH - videoKeys - 10; y < videoH; y++ {
+		for x := 0; x < videoW; x++ {
+			if c := without.RGBAAt(x, y); c != videoPaper {
+				t.Fatalf("without the piano, something is drawn at %d,%d: %v", x, y, c)
+			}
+		}
 	}
 }
 

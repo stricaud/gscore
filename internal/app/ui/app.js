@@ -4535,6 +4535,15 @@ async function forgetInstruments() {
 // one is chosen, and which staves have been pointed at a different one.
 const record = { fonts: [], catalogue: [], font: "", assign: {}, voices: [] };
 
+// What the window remembers from one opening to the next, where it is
+// allowed to keep anything: a private window is not, and forgets.
+function remembered(key) {
+  try { return localStorage.getItem(key); } catch (_) { return null; }
+}
+function remember(key, value) {
+  try { localStorage.setItem(key, value); } catch (_) { /* no store */ }
+}
+
 // recordAudio writes the score out as sound.
 //
 // "Export as audio" in the menu rather than "record": recording is what you
@@ -4566,8 +4575,24 @@ async function exportVideo() {
     dlg.showModal();
     return;
   }
+  // What the film shows: the piano or not, as it was last time.
+  const dlg = $("#video");
+  const piano = $("#video-piano");
+  piano.checked = remembered("videoPiano") !== "0";
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "cancel";
+    dlg.showModal();
+  });
+  if (answer !== "ok") return;
+  remember("videoPiano", piano.checked ? "1" : "0");
   // Through the soundfont chosen for recording, as the audio export is.
   const p = new URLSearchParams({ as: "mp4", font: await rememberedRecordFont() || "" });
+  if (!piano.checked) p.set("piano", "0");
   status("Making the video… a minute or two for a few minutes of music");
   // How far it has got, in the busy window, a couple of times a second.
   const said = { sound: t("Making the sound…"), pictures: t("Drawing the score…"),

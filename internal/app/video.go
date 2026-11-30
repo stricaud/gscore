@@ -67,11 +67,50 @@ const (
 	videoBand = 4096
 )
 
+// Where programs are installed that the PATH may not say. gscore opened
+// from the Finder or the Dock is given the system's own folders and no
+// others, so everything Homebrew or MacPorts put on the machine is there
+// and unseen: the film was refused for want of two programs that were
+// installed. A terminal's PATH has these; a window's does not.
+var programFolders = []string{
+	"/opt/homebrew/bin", // Homebrew on Apple silicon
+	"/usr/local/bin",    // Homebrew on Intel, and what is installed by hand
+	"/opt/local/bin",    // MacPorts
+	"/home/linuxbrew/.linuxbrew/bin",
+	"/run/current-system/sw/bin", // Nix
+	"~/.nix-profile/bin",
+	"~/.local/bin",
+	"~/bin",
+}
+
+// findProgram is where a program is: on the PATH, or failing that in one of
+// the folders above. Empty when it is in neither.
+func findProgram(name string) string {
+	if p, err := exec.LookPath(name); err == nil {
+		return p
+	}
+	home, _ := os.UserHomeDir()
+	for _, dir := range programFolders {
+		if rest, ok := strings.CutPrefix(dir, "~/"); ok {
+			if home == "" {
+				continue
+			}
+			dir = filepath.Join(home, rest)
+		}
+		// LookPath again, on the whole path: it is what knows a program
+		// from a folder or a file that cannot be run.
+		if p, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
+			return p
+		}
+	}
+	return ""
+}
+
 // videoTools finds the two programs the film needs, and says which are
 // missing.
 func videoTools() (ffmpeg, rsvg string, missing []string) {
-	ffmpeg, _ = exec.LookPath("ffmpeg")
-	rsvg, _ = exec.LookPath("rsvg-convert")
+	ffmpeg = findProgram("ffmpeg")
+	rsvg = findProgram("rsvg-convert")
 	if ffmpeg == "" {
 		missing = append(missing, "ffmpeg")
 	}
@@ -83,13 +122,13 @@ func videoTools() (ffmpeg, rsvg string, missing []string) {
 
 // videoInstall is how to get them, for the machine gscore is on.
 func videoInstall() string {
-	if _, err := exec.LookPath("brew"); err == nil {
+	if findProgram("brew") != "" {
 		return "brew install ffmpeg librsvg"
 	}
-	if _, err := exec.LookPath("apt-get"); err == nil {
+	if findProgram("apt-get") != "" {
 		return "sudo apt-get install ffmpeg librsvg2-bin"
 	}
-	if _, err := exec.LookPath("dnf"); err == nil {
+	if findProgram("dnf") != "" {
 		return "sudo dnf install ffmpeg librsvg2-tools"
 	}
 	return "install ffmpeg and librsvg (for rsvg-convert)"
@@ -188,7 +227,7 @@ func recordVideo(ctx context.Context, out io.Writer, s *model.Score, rec recordi
 	opt.Mode = engrave.Strip
 	lay := engrave.Engrave(s, opt)
 
-	f, err := newFilm(ctx, lay, pb, rsvg, dir)
+	f, err := newFilm(ctx, lay, pb, rsvg, dir, !rec.NoPiano)
 	if err != nil {
 		return err
 	}
@@ -261,6 +300,9 @@ type film struct {
 	wide  int     // how wide the whole strip is, in pixels
 	rsvg  string
 	dir   string
+	// piano is whether the keys are drawn along the bottom. A film of a
+	// band has no use for them, and the music has the room instead.
+	piano bool
 	// bands are the pictures of the strip, drawn when first wanted.
 	bands map[int]*image.RGBA
 	// stamp is gscore's mark in the corner: Gilbert bobbing, as he does
@@ -273,15 +315,25 @@ type film struct {
 
 type cursorPoint struct{ t, x float64 }
 
-func newFilm(ctx context.Context, lay *engrave.Layout, pb Playback, rsvg, dir string) (*film, error) {
+// filmRoom is how tall the music may be in the frame: all of it but the
+// margins, less the piano where there is one.
+func filmRoom(piano bool) int {
+	room := videoH - 2*videoMargin
+	if piano {
+		room -= videoKeys
+	}
+	return room
+}
+
+func newFilm(ctx context.Context, lay *engrave.Layout, pb Playback, rsvg, dir string, piano bool) (*film, error) {
 	height := lay.Content
 	if height <= 0 {
 		height = lay.Height
 	}
-	room := float64(videoH - videoKeys - 2*videoMargin)
+	room := float64(filmRoom(piano))
 	scale := math.Min(room/height, 24)
 	f := &film{
-		ctx: ctx, lay: lay, pb: pb, scale: scale, rsvg: rsvg, dir: dir,
+		ctx: ctx, lay: lay, pb: pb, scale: scale, rsvg: rsvg, dir: dir, piano: piano,
 		tall:  int(math.Ceil(height * scale)),
 		wide:  int(math.Ceil(lay.Width * scale)),
 		bands: map[int]*image.RGBA{},
@@ -424,16 +476,19 @@ func (f *film) draw(frame *image.RGBA, t float64) {
 	draw.Draw(frame, image.Rect(cur-3, f.top-videoMargin/2, cur+3, f.top+f.tall+videoMargin/2),
 		image.NewUniform(videoCursor), image.Point{}, draw.Over)
 
-	// The piano, with the keys down that are sounding now.
-	down := map[int]int{}
-	for _, ev := range f.pb.Events {
-		if ev.Drum == 0 && t >= ev.Start && t < ev.Start+ev.Dur {
-			if _, ok := down[ev.MIDI]; !ok {
-				down[ev.MIDI] = ev.Part
+	// The piano, where one was asked for, with the keys down that are
+	// sounding now.
+	if f.piano {
+		down := map[int]int{}
+		for _, ev := range f.pb.Events {
+			if ev.Drum == 0 && t >= ev.Start && t < ev.Start+ev.Dur {
+				if _, ok := down[ev.MIDI]; !ok {
+					down[ev.MIDI] = ev.Part
+				}
 			}
 		}
+		drawKeys(frame, image.Rect(videoMargin, videoH-videoKeys-10, videoW-videoMargin, videoH-10), down)
 	}
-	drawKeys(frame, image.Rect(videoMargin, videoH-videoKeys-10, videoW-videoMargin, videoH-10), down)
 	f.stamp.draw(frame, t)
 }
 

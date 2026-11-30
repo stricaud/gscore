@@ -356,6 +356,12 @@ paths:
           in: query
           description: "`0` writes a .gscore with no PDF of itself in front of the music."
           schema: { type: string, enum: ["0", "1"] }
+        - name: piano
+          in: query
+          description: >-
+            For a video (`as=mp4`): `0` leaves out the piano along the bottom
+            whose keys go down as the notes sound, and gives the music its room.
+          schema: { type: string, enum: ["0", "1"] }
         - name: lock
           in: query
           description: |

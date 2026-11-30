@@ -1042,6 +1042,25 @@
      ten seconds and five minutes. A sentence that says "downloading" and
      never changes is indistinguishable from a program that has stopped, so
      this says how much has arrived, how fast, and how long is left. -->
+<!-- What the film shows, asked before it is made. The piano along the bottom
+     is the right picture for a piano piece and for one line; under a band
+     it is ten staves' worth of keys nobody is playing. -->
+<dialog id="video">
+  <h2>Export as video</h2>
+  <p class="small">The music going past as it plays, with its sound.</p>
+  <form method="dialog" id="video-form">
+    <div class="choices">
+      <label><input type="checkbox" id="video-piano" checked>
+        <span><b>Show a piano under the music</b><em>Its keys go down as the notes
+          sound. Without it the music has the whole picture.</em></span></label>
+    </div>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">Export</button>
+      <button value="cancel" type="submit" formnovalidate>Cancel</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- What a video needs that gscore does not carry: ffmpeg to make the film
      and rsvg-convert to draw the score for it. Said, with the command that
      installs them, rather than a film that fails halfway. -->

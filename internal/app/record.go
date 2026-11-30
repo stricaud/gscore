@@ -35,6 +35,9 @@ type recording struct {
 	Font   string
 	Assign map[int]string
 	synth.Options
+	// NoPiano is for a film of it: the music alone, without the piano along
+	// the bottom whose keys go down as the notes sound.
+	NoPiano bool
 }
 
 // readRecording reads the request's query into the choices made in the
@@ -65,6 +68,9 @@ func readRecording(q map[string][]string) recording {
 	}
 	if get("normalize") == "0" {
 		rec.Normalize = false
+	}
+	if get("piano") == "0" {
+		rec.NoPiano = true
 	}
 	return rec
 }

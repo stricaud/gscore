@@ -340,3 +340,54 @@ func TestTheBracesReachTheEditor(t *testing.T) {
 		t.Errorf("the brace came through as %+v", g)
 	}
 }
+
+// A band's euphonium part is in the treble clef and in B flat, and has to
+// be a staff that can be asked for. The only euphonium there was read
+// concert pitch in the bass clef: added to a piece in B flat it took two
+// flats, where the part on the stand has none, and taking them off took
+// every other staff out of its key.
+func TestAEuphoniumInBFlatReadsTheTrebleClefAndNoFlats(t *testing.T) {
+	h := newHarness(t)
+	h.post("/api/setkey?fifths=-2") // B flat, as it sounds
+	h.post("/api/addstaff?sound=brass.trumpet.bflat")
+	h.post("/api/addstaff?sound=brass.euphonium")
+	h.post("/api/addstaff?sound=brass.euphonium.bflat")
+
+	parts := h.app.score.Parts
+	trumpet, concert, band := parts[1], parts[2], parts[3]
+	if concert.Clef != model.Bass || concert.Key.Fifths != -2 {
+		t.Errorf("the euphonium at concert pitch reads %v with %d fifths, want the bass clef and two flats",
+			concert.Clef, concert.Key.Fifths)
+	}
+	if band.Clef != model.Treble {
+		t.Errorf("the euphonium in B flat reads %v, want the treble clef", band.Clef)
+	}
+	if band.Key.Fifths != 0 || band.Key != trumpet.Key {
+		t.Errorf("the euphonium in B flat has %d fifths and the trumpet %d; both read C",
+			band.Key.Fifths, trumpet.Key.Fifths)
+	}
+	if band.Name != "Euphonium in B♭" {
+		t.Errorf("it is called %q", band.Name)
+	}
+	if h.app.score.Parts[0].Key.Fifths != -2 {
+		t.Errorf("the first staff was moved to %d fifths", h.app.score.Parts[0].Key.Fifths)
+	}
+
+	// A ninth below what is written: the B flat below middle C is read as
+	// the C above it.
+	h.post("/api/insert?part=3&measure=0&at=0&midi=58&dur=quarter")
+	n := firstNote(t, h, 3)
+	if got := n.Pitch.MIDI(); got != 72 {
+		t.Errorf("a sounding B flat is written as %d, want 72", got)
+	}
+	if got := band.Transpose.Apply(n.Pitch).MIDI(); got != 58 {
+		t.Errorf("and sounds %d, want 58", got)
+	}
+
+	// And the one already on the page can be turned into it.
+	h.post("/api/staff?part=2&sound=brass.euphonium.bflat")
+	if concert.Key.Fifths != 0 || concert.Transpose != band.Transpose {
+		t.Errorf("changed to B flat it reads %d fifths and transposes %+v",
+			concert.Key.Fifths, concert.Transpose)
+	}
+}

@@ -255,6 +255,7 @@ var sounds = map[string]soundInfo{
 	"brass.sackbutt.tenor":      pitched("tenor sackbutt", Trombone, 40, 74, 43, 70),
 	"brass.sackbutt.bass":       pitched("bass sackbutt", Trombone, 34, 70, 38, 65),
 	"brass.euphonium":           pitched("euphonium", Tuba, 34, 77, 38, 72),
+	"brass.euphonium.bflat":     pitched("euphonium in B♭", Tuba, 34, 77, 38, 72),
 	"brass.baritone-horn":       pitched("baritone horn", Tuba, 34, 74, 38, 70),
 	"brass.tuba.bass":           pitched("bass tuba", Tuba, 28, 67, 31, 60),
 	"brass.tuba.subcontrabass":  pitched("subcontrabass tuba", Tuba, 20, 55, 22, 50),
@@ -515,6 +516,15 @@ var transposeFor = map[string]Transposition{
 	"wind.reed.clarinet.bass":   {Diatonic: -1, Chromatic: -2, OctaveChange: -1},
 	"brass.trumpet.bass":        {Diatonic: -1, Chromatic: -2, OctaveChange: -1},
 	"brass.baritone-horn":       {Diatonic: -1, Chromatic: -2, OctaveChange: -1},
+
+	// The euphonium as a band reads it: in the treble clef, in B flat, a
+	// major ninth above what sounds. The standard has no id for that, so
+	// this one is spelt the way its clarinet and trumpet in B flat are.
+	// Without it the only euphonium to choose read concert pitch in the
+	// bass clef, and a band part copied onto it took the flats of the
+	// piece's key — which could not be taken off again without taking
+	// every other staff out of its key too.
+	"brass.euphonium.bflat": {Diatonic: -1, Chromatic: -2, OctaveChange: -1},
 
 	// In E flat, an octave and a major sixth below.
 	"wind.reed.saxophone.baritone":   {Diatonic: -5, Chromatic: -9, OctaveChange: -1},

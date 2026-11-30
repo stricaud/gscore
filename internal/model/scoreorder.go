@@ -88,6 +88,7 @@ var scoreOrder = []string{
 	"brass.trombone.bass",
 	"brass.trombone.contrabass",
 	"brass.euphonium",
+	"brass.euphonium.bflat",
 	"brass.baritone-horn",
 	"brass.tuba",
 	"brass.tuba.bass",

@@ -124,7 +124,13 @@ func (d directions) play(from, to, budget int) []int {
 	// The signs that belong to this section. A segno in the first movement
 	// is not where the second movement's D.S. goes.
 	segno, coda, lastEnding := -1, -1, 0
+	// Whether anything here says "al Coda". Where nothing does, To Coda is
+	// read off the repeat it stands in instead; see leavesOnRepeat.
+	alCoda := false
 	for i := from; i < to; i++ {
+		if j := d.jumps[i]; j != nil && j.Until == UntilCoda {
+			alCoda = true
+		}
 		switch d.signs[i] {
 		case Segno:
 			if segno < 0 {
@@ -225,6 +231,16 @@ func (d directions) play(from, to, budget int) []int {
 			continue
 		}
 
+		// To Coda in a piece with no D.S. or D.C. al Coda: taken the last
+		// time round the repeat it is written in.
+		if !alCoda && d.signs[i] == ToCoda && coda > i && d.leavesOnRepeat(i, to, taken) {
+			// The coda is outside that repeat, and a repeat sign in it goes
+			// back no further than its own beginning.
+			back, pass = coda, 1
+			i = coda
+			continue
+		}
+
 		switch d.closing[i] {
 		case BarRepeatStart:
 			// The repeat opens at the next bar, and its own count starts
@@ -270,6 +286,32 @@ func (d directions) play(from, to, budget int) []int {
 		}
 	}
 	return out
+}
+
+// leavesOnRepeat reports whether the To Coda at bar i is where the music is
+// left now: whether the repeat it stands in has already been gone round.
+//
+// The textbook coda is reached by a D.S. or D.C. al Coda, and To Coda means
+// nothing until one has been taken. Band parts and song charts are often
+// written shorter: a repeated section with To Coda in the middle of it, the
+// coda after the closing repeat, and no direction at all. There is one way
+// to read that, which is the way it is played — the first time straight
+// through, and the second time out at the sign — and read by the book the
+// sign did nothing: the section was played twice in full and the coda
+// arrived at from the bar before it.
+//
+// Outside a repeat, To Coda with no direction still says nothing: there is
+// no second time for it to be taken on.
+func (d directions) leavesOnRepeat(i, to int, taken map[int]int) bool {
+	for k := i; k < to; k++ {
+		switch d.closing[k] {
+		case BarRepeatEnd, BarRepeatBoth:
+			return taken[k] > 0
+		case BarRepeatStart:
+			return false // another repeat opens before this one closes: it is in none
+		}
+	}
+	return false
 }
 
 // directions is everything about a bar that decides what is played next.

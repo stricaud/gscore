@@ -9472,6 +9472,14 @@ async function setJump(what, label) {
               : `${label.split(" \u2014 ")[0]} at bar ${barNumberOf(sel.measure)}`);
 }
 
+// What each sign does to its bar, which is the same at either end of it.
+const SIGN_SIDE_NOTES = {
+  tocoda: "Either way the whole bar is played, and the music leaves for the coda at the end of it.",
+  fine: "Either way the whole bar is played, and the piece ends at the end of it.",
+  coda: "Either way the coda begins with the first note of this bar.",
+  segno: "Either way a D.S. comes back to the first note of this bar.",
+};
+
 // signSideDialog asks which end of its bar a sign is written at, and moves
 // it there. The segno and the coda sign are read at the head of a bar; a To
 // Coda is where the music is left, and is as often set at the end of the
@@ -9481,6 +9489,12 @@ async function signSideDialog(s) {
   const names = { segno: "Segno", coda: "Coda", tocoda: "To Coda" };
   const name = names[s.text] || s.text;
   $("#sign-side-what").textContent = `${name} at bar ${barNumberOf(s.measure)}.`;
+  // The side is where the sign is written and nothing else. Which note was
+  // picked chose the bar; what the sign does, it does to the whole bar.
+  // The sign's name as the engraver sends it: "tocoda" under the circle and
+  // "To Coda" under the words beside it, which are the one sign.
+  const which = String(s.text).toLowerCase().replace(/\s+/g, "");
+  $("#sign-side-note").textContent = t(SIGN_SIDE_NOTES[which] || "");
   const now = s.atEnd ? "right" : "left";
   $$('#sign-side-form input[name="sign-side"]').forEach(
     (r) => (r.checked = r.value === now),

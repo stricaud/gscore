@@ -164,6 +164,94 @@ func TestToCodaIsIgnoredOnTheWayDown(t *testing.T) {
 	}
 }
 
+// 1 |: 2 3[To Coda] 4 5 :| 6[Coda] 7 — and no D.S. anywhere, as band parts
+// are written: the second time round the music leaves at the sign.
+func TestToCodaWithNoDirectionIsTakenOnTheRepeat(t *testing.T) {
+	s := bars(7)
+	s.bar(0).RightBarline = BarRepeatStart
+	s.bar(2).Sign = ToCoda
+	s.bar(4).RightBarline = BarRepeatEnd
+	s.bar(5).Sign = Coda
+	if got, want := order(s), "1 2 3 4 5 2 3 6 7"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	// The same on another staff than the first: the signs are the piece's.
+	s = bars(7)
+	s.Parts = append(s.Parts, &Part{})
+	for range s.Parts[0].Measures {
+		s.Parts[1].Measures = append(s.Parts[1].Measures, &Measure{Voices: []*Voice{{}}})
+	}
+	s.bar(0).RightBarline = BarRepeatStart
+	s.Parts[1].Measures[2].Sign = ToCoda
+	s.bar(4).RightBarline = BarRepeatEnd
+	s.Parts[1].Measures[5].Sign = Coda
+	if got, want := order(s), "1 2 3 4 5 2 3 6 7"; got != want {
+		t.Errorf("on the second staff: got %q, want %q", got, want)
+	}
+}
+
+// With first and second time bars, the second time is the one that leaves.
+func TestToCodaOnTheRepeatLeavesBeforeTheSecondEnding(t *testing.T) {
+	s := bars(7)
+	s.bar(1).Sign = ToCoda
+	s.bar(2).Ending = &Ending{Numbers: []int{1}, Stop: true}
+	s.bar(2).RightBarline = BarRepeatEnd
+	s.bar(3).Ending = &Ending{Numbers: []int{2}, Stop: true}
+	s.bar(5).Sign = Coda
+	if got, want := order(s), "1 2 3 1 2 6 7"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A repeat sign inside the coda goes back to the coda, not to the repeat
+// that was left to reach it.
+func TestARepeatInTheCodaStaysInTheCoda(t *testing.T) {
+	s := bars(7)
+	s.bar(1).Sign = ToCoda
+	s.bar(2).RightBarline = BarRepeatEnd
+	s.bar(3).Sign = Coda
+	s.bar(4).RightBarline = BarRepeatEnd
+	if got, want := order(s), "1 2 3 1 2 4 5 4 5 6 7"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Where the piece does say D.S. al Coda, the sign waits for it as it always
+// did, repeat or no repeat.
+func TestToCodaInARepeatWaitsForItsDirection(t *testing.T) {
+	s := bars(7)
+	s.bar(0).Sign = Segno
+	s.bar(1).Sign = ToCoda
+	s.bar(2).RightBarline = BarRepeatEnd
+	s.bar(4).Jump = &Jump{FromSegno, UntilCoda}
+	s.bar(5).Sign = Coda
+	if got, want := order(s), "1 2 3 1 2 3 4 5 1 2 6 7"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// And a To Coda in a repeat that is not its own — one that has closed, or
+// one that opens after it — is in no repeat, and says nothing.
+func TestToCodaOutsideARepeatSaysNothingByItself(t *testing.T) {
+	s := bars(7)
+	s.bar(1).RightBarline = BarRepeatEnd
+	s.bar(2).Sign = ToCoda
+	s.bar(2).RightBarline = BarRepeatStart
+	s.bar(4).RightBarline = BarRepeatEnd
+	s.bar(5).Sign = Coda
+	if got, want := order(s), "1 2 1 2 3 4 5 4 5 6 7"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	// Nor does a coda written before it send the music backwards.
+	s = bars(5)
+	s.bar(0).Sign = Coda
+	s.bar(2).Sign = ToCoda
+	s.bar(3).RightBarline = BarRepeatEnd
+	if got, want := order(s), "1 2 3 4 1 2 3 4 5"; got != want {
+		t.Errorf("a coda before its sign: got %q, want %q", got, want)
+	}
+}
+
 // A D.S. is taken once. Taking it every time round is how a chart that ends
 // "D.S. al Coda" would play for ever.
 func TestAJumpIsTakenOnlyOnce(t *testing.T) {

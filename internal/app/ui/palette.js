@@ -211,7 +211,7 @@ const PALETTE = [
       { g: "\uE047", label: "Segno — the sign a D.S. goes back to", sign: "segno" },
       { g: "\uE048", label: "Coda — where the music goes on after To Coda", sign: "coda" },
       { text: "Fine", label: "Fine — where the piece ends on the way back", sign: "fine" },
-      { text: "To\u00A0Coda", label: "To Coda — leave here on the way back", sign: "tocoda" },
+      { text: "To\u00A0Coda", label: "To Coda — leave at the end of this bar on the way back", sign: "tocoda" },
       { text: "—", label: "No sign here", sign: "none" },
 
       // The directions themselves, written at the end of the bar the cursor

@@ -42,6 +42,28 @@ test("the choice goes to the server as a side", () => {
   assert.match(body, /s\.atEnd/);
 });
 
+// The side is where the sign is written. What the sign does it does to the
+// whole bar, and the dialog says so: a To Coda at either end is obeyed at
+// the end of its bar.
+test("the dialog says what the sign does to its bar, at either end", () => {
+  const at = src.indexOf("const SIGN_SIDE_NOTES = {");
+  const notes = new Function(
+    src.slice(at, src.indexOf("\n};", at) + 3) + " return SIGN_SIDE_NOTES;")();
+  assert.match(notes.tocoda, /whole bar is played.*leaves for the coda at the end of it/);
+  assert.match(notes.fine, /ends at the end of it/);
+  assert.match(notes.coda, /first note of this bar/);
+  assert.match(notes.segno, /first note of this bar/);
+  for (const s of Object.values(notes)) {
+    assert.ok(fr.includes(`"${s}":`), `${s} has no French`);
+  }
+  assert.match(html, /<p class="small" id="sign-side-note"><\/p>/);
+  const fn = src.slice(src.indexOf("async function signSideDialog("));
+  const body = fn.slice(0, fn.indexOf("\n}\n"));
+  // Under the words "To Coda" as under the circle beside them.
+  assert.match(body, /String\(s\.text\)\.toLowerCase\(\)\.replace\(\/\\s\+\/g, ""\)/);
+  assert.match(body, /\$\("#sign-side-note"\)\.textContent = t\(SIGN_SIDE_NOTES\[which\]/);
+});
+
 test("the words are in French too", () => {
   for (const s of ["Where the sign goes", "Left — at the head of the bar",
                    "Right — at the end of the bar"]) {

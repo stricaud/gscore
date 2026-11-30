@@ -3420,7 +3420,10 @@ paths:
           description: >-
             Which end of the bar the sign is written at: left is its head,
             right its end, against the barline. Can be sent on its own to
-            move a sign already there.
+            move a sign already there. Left out, a new To Coda is written at
+            the end of its bar, where the music leaves, and any other sign at
+            the head. The side is only where the sign is drawn: it changes
+            nothing about what is played.
           schema: { type: string, enum: [left, right] }
       responses:
         "200": { $ref: "#/components/responses/Changed" }

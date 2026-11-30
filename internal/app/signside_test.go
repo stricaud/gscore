@@ -25,8 +25,19 @@ func TestASignCanBeMovedToTheEndOfItsBarAndBack(t *testing.T) {
 	h.bars(3)
 	h.post("/api/jump?measure=1&sign=tocoda")
 	m := h.app.score.Parts[0].Measures[1]
+	// A To Coda is obeyed at the end of its bar, and is written there.
+	if m.Sign != model.ToCoda || !m.SignAtEnd {
+		t.Fatalf("a new sign is %v at the end %v, want To Coda at the end", m.Sign, m.SignAtEnd)
+	}
+	// The signs that mark where a bar begins are written at its head.
+	h.post("/api/jump?measure=0&sign=segno")
+	if m0 := h.app.score.Parts[0].Measures[0]; m0.Sign != model.Segno || m0.SignAtEnd {
+		t.Errorf("a new segno is %v at the end %v, want it at the head", m0.Sign, m0.SignAtEnd)
+	}
+	// And a To Coda asked for at the head is put there.
+	h.post("/api/jump?measure=1&sign=tocoda&side=left")
 	if m.Sign != model.ToCoda || m.SignAtEnd {
-		t.Fatalf("a new sign is %v at the end %v, want To Coda at the head", m.Sign, m.SignAtEnd)
+		t.Errorf("To Coda asked for at the head is at the end %v", m.SignAtEnd)
 	}
 	// The side on its own, which is what the dialog sends.
 	h.post("/api/jump?measure=1&side=right")

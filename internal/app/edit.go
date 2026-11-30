@@ -3251,6 +3251,13 @@ func (a *App) handleJump(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "say which sign or direction to write", http.StatusBadRequest)
 		return
 	}
+	// A new To Coda is written where it is obeyed. The bar it stands in is
+	// played to its end and the music leaves from there, whichever note
+	// was picked to say which bar; set at the head, it read as though the
+	// bar were left before it was played. It can still be moved there.
+	if setSign && sign == model.ToCoda && !setSide {
+		atEnd, setSide = true, true
+	}
 
 	a.lock()
 	defer a.mu.Unlock()

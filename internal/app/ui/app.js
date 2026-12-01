@@ -15095,12 +15095,15 @@ function markHistory(canUndo, canRedo) {
 // the one nearest the position that was clicked, which is what the engraver
 // will have put there.
 function drumName(key, step) {
-  if (!state.kit) return "";
+  // The kit is what the server sent — its name, the sizes there are, and
+  // the pads — and the instruments are the pads.
+  const pads = state.kit?.pads;
+  if (!pads) return "";
   if (key !== null && key !== undefined) {
-    return state.kit.find((d) => d.key === key)?.name || "";
+    return pads.find((d) => d.key === key)?.name || "";
   }
   let best = null;
-  for (const d of state.kit) {
+  for (const d of pads) {
     if (best === null || Math.abs(d.step - step) < Math.abs(best.step - step)) {
       best = d;
     }

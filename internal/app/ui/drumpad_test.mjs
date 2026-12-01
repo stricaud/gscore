@@ -122,3 +122,24 @@ test("choosing a drum from the palette writes it too, where there is somewhere t
     "with nowhere to write it, it tells you to click the staff — which now " +
     "only picks music up");
 });
+
+// The kit arrives as its name, the sizes on offer and the pads. Naming the
+// drum read it as a bare list of pads, so every drum written ended in an
+// error instead of the line that says which drum it was.
+test("the drum just written is named from the kit as it arrives", () => {
+  const kit = {
+    kit: "standard",
+    kits: [{ id: "standard", name: "Standard", pads: 2 }],
+    pads: [
+      { key: 42, name: "Hi-hat closed", step: 10 },
+      { key: 44, name: "Hi-hat with foot", step: -2 },
+    ],
+  };
+  const named = (state) =>
+    new Function("state", grab("drumName") + "\nreturn drumName;")(state);
+  assert.equal(named({ kit })(44, 0), "Hi-hat with foot");
+  assert.equal(named({ kit })(null, 9), "Hi-hat closed",
+    "with no drum chosen it is the one nearest where the cursor stood");
+  assert.equal(named({ kit })(99, 0), "", "a key the kit does not have");
+  assert.equal(named({ kit: null })(44, 0), "", "before the kit has arrived");
+});

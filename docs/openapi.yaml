@@ -362,6 +362,16 @@ paths:
             For a video (`as=mp4`): `0` leaves out the piano along the bottom
             whose keys go down as the notes sound, and gives the music its room.
           schema: { type: string, enum: ["0", "1"] }
+        - name: staves
+          in: query
+          description: >-
+            For a video (`as=mp4`): the staves it is of, by number from 0 and
+            separated by commas — `0,1,4`. The others are neither seen nor
+            heard in it; a staff the score has hidden is in the film when it
+            is named here. Without it the film is of the score as it stands.
+            A film of more than one staff has each staff's name in front of
+            it, held at the left of the picture while the music goes past.
+          schema: { type: string }
         - name: lock
           in: query
           description: |

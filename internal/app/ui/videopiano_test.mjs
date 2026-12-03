@@ -22,8 +22,30 @@ const i18n = readFileSync(new URL("./i18n.js", import.meta.url), "utf8");
 const at = src.indexOf("async function exportVideo(");
 const fn = src.slice(at, src.indexOf("\n}\n", at) + 2);
 
+const grab = (name) => {
+  const m = src.match(new RegExp("^function " + name + "\\([\\s\\S]*?^}", "m"));
+  if (!m) throw new Error("app.js has no " + name);
+  return m[0];
+};
+const { staffTitle, filmInstruments, filmStaves } = new Function("t",
+  grab("staffTitle") + "\n" + grab("filmInstruments") + "\n" + grab("filmStaves") +
+  "\nreturn { staffTitle, filmInstruments, filmStaves };")((s) => s);
+
+// A band with a piano in it: the piano's two staves are joined by a brace,
+// and the tuba has been put away with the eye beside its name.
+const band = {
+  parts: [
+    { name: "Flute" }, { name: "Trumpet" }, { name: "Trumpet" },
+    { name: "Tuba", hidden: true }, { name: "Piano" }, { name: "Voice P1" }, { name: "" },
+  ],
+  groups: [
+    { first: 0, last: 3, symbol: "bracket" },
+    { first: 4, last: 5, symbol: "brace", name: "Piano" },
+  ],
+};
+
 // exportVideo, run against a page that is only what it touches.
-async function run({ kept, tick, press }) {
+async function run({ kept, tick, press, info, untick }) {
   const store = new Map(kept === undefined ? [] : [["videoPiano", kept]]);
   const box = { checked: false };
   const asked = [];
@@ -44,10 +66,18 @@ async function run({ kept, tick, press }) {
   };
   const page = { "#video": dlg, "#video-piano": box, "#busy-text": null };
   const saved = [];
+  // The instruments, as boxes that are only whether they are ticked.
+  const offer = (list) => {
+    const ticked = list.map((inst) => inst.shown);
+    for (const i of untick || []) ticked[i] = false;
+    return () => filmStaves(list, ticked);
+  };
   const exportVideo = new Function(
+    "state", "filmInstruments", "offerFilmInstruments",
     "$", "fetch", "status", "t", "rememberedRecordFont", "saveRequest",
     "remembered", "remember", "setInterval", "clearInterval",
     `${fn}; return exportVideo;`)(
+    { info: info || { parts: [{ name: "Flute" }] } }, filmInstruments, offer,
     (sel) => page[sel],
     async () => ({ json: async () => ({ missing: [], install: "" }) }),
     () => {}, (s) => s, async () => "/fonts/one.sf2",
@@ -99,4 +129,71 @@ test("the question is on the page, in French too", () => {
   }
   // What is kept is kept where a private window does not throw.
   assert.match(src, /function remembered\(key\) \{\s*try \{ return localStorage\.getItem\(key\)/);
+});
+
+test("a piano's two staves are its right hand and its left, whatever the file called them", () => {
+  assert.equal(staffTitle(band, 4), "Piano right hand");
+  assert.equal(staffTitle(band, 5), "Piano left hand");
+  // Everything else goes by its own name, and a staff with none by its number.
+  assert.equal(staffTitle(band, 0), "Flute");
+  assert.equal(staffTitle(band, 2), "Trumpet");
+  assert.equal(staffTitle(band, 6), "Staff 7");
+  // A brace with no name of its own takes the upper staff's.
+  const unnamed = { parts: [{ name: "Harp" }, { name: "P2" }], groups: [{ first: 0, last: 1, symbol: "brace" }] };
+  assert.equal(staffTitle(unnamed, 1), "Harp left hand");
+  // Three staves under one brace are not two hands, and a bracket is a
+  // section of the band and not an instrument.
+  const organ = { parts: [{ name: "Great" }, { name: "Swell" }, { name: "Pedal" }],
+    groups: [{ first: 0, last: 2, symbol: "brace", name: "Organ" }] };
+  assert.equal(staffTitle(organ, 0), "Great");
+  assert.equal(staffTitle(band, 1), "Trumpet");
+  // The cards beside the score say the same.
+  assert.ok(src.includes("<span>${escapeHTML(staffTitle(i, idx))}</span>"),
+    "the staff cards still say Piano over Voice P1");
+});
+
+test("every staff of a score is listed, a piano's hands apart", () => {
+  const list = filmInstruments(band);
+  assert.deepEqual(list.map((i) => [i.name, i.staves, i.shown]), [
+    ["Flute", [0], true], ["Trumpet", [1], true], ["Trumpet", [2], true],
+    ["Tuba", [3], false], ["Piano right hand", [4], true], ["Piano left hand", [5], true],
+    ["Staff 7", [6], true],
+  ]);
+  assert.deepEqual(filmInstruments(null), []);
+  assert.deepEqual(filmInstruments({ parts: [{ name: "Flute" }] }).map((i) => i.staves), [[0]]);
+});
+
+test("a film is of the instruments ticked, and of the score as it stands when nothing was changed", async () => {
+  // Nothing changed: the film is asked for as it always was.
+  const asItIs = await run({ press: "ok", info: band });
+  assert.equal(asItIs.saved[0].has("staves"), false);
+
+  // The second trumpet and the piano's left hand unticked.
+  const some = await run({ press: "ok", info: band, untick: [2, 5] });
+  assert.equal(some.saved[0].get("staves"), "0,1,4,6");
+  // Both hands: the piano is out of the film.
+  const noPiano = await run({ press: "ok", info: band, untick: [4, 5] });
+  assert.equal(noPiano.saved[0].get("staves"), "0,1,2,6");
+
+  // Ticked or not, as a list.
+  const list = filmInstruments(band);
+  assert.deepEqual(filmStaves(list, list.map(() => true)), [0, 1, 2, 3, 4, 5, 6],
+    "the tuba, put away in the score, can be had back for the film");
+  assert.equal(filmStaves(list, list.map((i) => i.shown)), null);
+
+  // One instrument: no question, and nothing said.
+  const solo = await run({ press: "ok" });
+  assert.equal(solo.saved[0].has("staves"), false);
+});
+
+test("the list is on the page, the button waits for one instrument, in French too", () => {
+  assert.match(html, /<dialog id="video">[\s\S]*?id="video-staves"[\s\S]*?id="video-ok"[\s\S]*?<\/dialog>/);
+  const offer = grab("offerFilmInstruments");
+  assert.ok(offer.includes("ok.disabled = !ticks.some((c) => c.checked)"),
+    "a film of nobody can be asked for");
+  assert.ok(offer.includes("list.length < 2"), "one instrument is asked about");
+  for (const s of ["The instruments in the video — one left out is neither seen nor heard:",
+    "Staff {n}", "{name} right hand", "{name} left hand"]) {
+    assert.ok(i18n.includes(`"${s}":`), `${s} has no French`);
+  }
 });

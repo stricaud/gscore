@@ -17,6 +17,7 @@ package scanned
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -267,5 +268,166 @@ func TestAStaffLeftOutIsSaidAndTheRestKept(t *testing.T) {
 	got := partial.Details()
 	if len(got) != 1 || !strings.Contains(got[0], "staff 14") || !strings.Contains(got[0], "inv_scale_x") {
 		t.Errorf("what was left out: %q", got)
+	}
+}
+
+// A page the reader finds no staves on is left out and said, and the pages
+// that were read come back. Ten parts chosen together were refused whole
+// for one page of cymbals written on a single line.
+func TestAPageLeftOutIsSaidAndTheRestKept(t *testing.T) {
+	eng, _ := fakeReader(t)
+	body, err := os.ReadFile(eng.Command[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := "echo 'Could not read page page-02_1.png and left it out: No staffs found' >&2\n" +
+		"echo 'Could not read page page-03.jpg and left it out: No staffs found' >&2\n" +
+		"echo 'Could not read staff 4 and left it out: inv_scale_x > 0' >&2\n"
+	if err := os.WriteFile(eng.Command[0], append(body, said...), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	var paths []string
+	for i, data := range [][]byte{pngBytes, []byte("%PDF-1.4 not really"), jpegBytes} {
+		p := filepath.Join(dir, fmt.Sprintf("%02d", i+1))
+		os.WriteFile(p, data, 0o600)
+		paths = append(paths, p)
+	}
+	names := []string{"flute.png", "percussion.pdf", "photo.jpg"}
+
+	s, err := ImportNamedWith(context.Background(), eng, paths, names, nil)
+	if s == nil || pitchesOf(s) == "" {
+		t.Fatalf("the music that was read was not kept: %v", err)
+	}
+	var partial format.Partial
+	if !errors.As(err, &partial) {
+		t.Fatalf("a page left out was reported as %v", err)
+	}
+	if got := partial.Error(); got != "the page reader left out 2 pages and one staff it could not read" {
+		t.Errorf("said in short: %q", got)
+	}
+	got := partial.Details()
+	want := []string{
+		"page 2 of percussion.pdf was left out: No staffs found",
+		"photo.jpg was left out: No staffs found",
+		"staff 5, counting down the pages, was left out: inv_scale_x > 0",
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("what was left out:\n%s\nwanted:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A part printed twice on its sheet is read once, and that is said: it is
+// ink that was passed over, and whoever chose the page should know.
+func TestAPageReadOnceOfItsTwoCopiesIsSaid(t *testing.T) {
+	eng, _ := fakeReader(t)
+	body, err := os.ReadFile(eng.Command[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := "echo 'Read one of the two copies of the music on page page-01.png' >&2\n"
+	if err := os.WriteFile(eng.Command[0], append(body, said...), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(t.TempDir(), "flute.pdf")
+	os.WriteFile(page, []byte("%PDF-1.4 not really"), 0o600)
+
+	s, err := ImportFiles(context.Background(), eng, []string{page})
+	if s == nil || pitchesOf(s) == "" {
+		t.Fatalf("the music was not kept: %v", err)
+	}
+	var partial format.Partial
+	if !errors.As(err, &partial) {
+		t.Fatalf("a copy passed over was reported as %v", err)
+	}
+	if got := partial.Error(); got != "the page reader read one copy of a page that carries its music twice" {
+		t.Errorf("said in short: %q", got)
+	}
+	if got := partial.Details(); len(got) != 1 ||
+		got[0] != "page 1 of flute.pdf carries its music twice, and the first copy was read" {
+		t.Errorf("said at length: %q", got)
+	}
+}
+
+// What the reader calls a page, as whoever chose it would.
+func TestAPageGoesByTheNameOfItsFile(t *testing.T) {
+	names := []string{"a.pdf", "b.png", "C.PDF"}
+	for file, want := range map[string]string{
+		"page-01.png":    "page 1 of a.pdf",
+		"page-01_3.png":  "page 4 of a.pdf",
+		"page-02.png":    "b.png",
+		"page-03_1.png":  "page 2 of C.PDF",
+		"page-09.png":    "page-09.png", // not one of ours: as the reader said it
+		"something else": "something else",
+	} {
+		if got := pageName(file, names); got != want {
+			t.Errorf("%s is called %q, not %q", file, got, want)
+		}
+	}
+}
+
+// The lines the reader's starter writes are the lines read here: the two
+// are in different languages and nothing else holds them together.
+func TestTheStarterSaysWhatIsListenedFor(t *testing.T) {
+	src, err := os.ReadFile("../../app/gscore_homr.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, words := range [][]string{
+		{"Could not read staff", "and left it out:"},
+		{"Could not read page", "and left it out:"},
+		{"Read one of the two copies of the music on page"},
+	} {
+		for _, w := range words {
+			if !strings.Contains(string(src), `"`+w+`"`) {
+				t.Errorf("gscore_homr.py does not say %q", w)
+			}
+		}
+	}
+	for _, said := range []string{saidStaff, saidPage, saidCopy, saidWhy} {
+		if !strings.Contains(string(src), strings.TrimSpace(said)) {
+			t.Errorf("%q is listened for and never said", said)
+		}
+	}
+	if !strings.Contains(string(src), "homr_main.run_homr = run_homr") {
+		t.Error("a page that cannot be read still costs the whole score")
+	}
+}
+
+// The music the reader wrote can have something wrong with it too, and
+// that is said after what the reader passed over, not instead of it. Twelve
+// parts opened with a remark about a clef and not a word about their pages.
+func TestWhatWasLeftOutIsNotHiddenByWhatWasMisread(t *testing.T) {
+	eng, _ := fakeReader(t)
+	body, err := os.ReadFile(eng.Command[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	odd := strings.Replace(onePage, "<sign>G</sign><line>2</line>", "<sign>C</sign><line>1</line>", 1)
+	said := "cat > \"${first%.*}.musicxml\" <<'XML'\n" + odd + "XML\n" +
+		"echo 'Could not read page page-01_1.png and left it out: No staffs found' >&2\n"
+	if err := os.WriteFile(eng.Command[0], append(body, said...), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	page := filepath.Join(t.TempDir(), "claves.pdf")
+	os.WriteFile(page, []byte("%PDF-1.4 not really"), 0o600)
+
+	s, err := ImportFiles(context.Background(), eng, []string{page})
+	if s == nil {
+		t.Fatalf("nothing was kept: %v", err)
+	}
+	var partial format.Partial
+	if !errors.As(err, &partial) {
+		t.Fatalf("reported as %v", err)
+	}
+	short := partial.Error()
+	if !strings.HasPrefix(short, "the page reader left out one page it could not read; ") ||
+		!strings.Contains(short, "C clef") {
+		t.Errorf("said in short: %q", short)
+	}
+	got := partial.Details()
+	if len(got) != 2 || got[0] != "page 2 of claves.pdf was left out: No staffs found" ||
+		!strings.Contains(got[1], "C clef") {
+		t.Errorf("said at length: %q", got)
 	}
 }

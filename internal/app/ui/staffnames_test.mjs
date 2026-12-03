@@ -79,15 +79,15 @@ function run({ scrollLeft = 400, mode = "strip", names = true,
   // staffNameKey lives beside the function in app.js, so the lifted
   // copy needs one of its own.
   const body = 'let staffNameKey = "";\n'
-    + grab("sprintRows") + "\n" + grab("nameOf") + "\n"
+    + grab("sprintRows") + "\n" + grab("nameOf") + "\n" + grab("staffTitle") + "\n"
     + grab("staffEntry") + "\n" + grab("drawStaffNames");
   const make = new Function(
     "$", "currentSVG", "state", "staffHeightOf", "placeSprints", "document",
-    "barNumberOf", "sprintToStaffEntry",
+    "barNumberOf", "sprintToStaffEntry", "t",
     body + "\nreturn { drawStaffNames, sprintRows };");
   const api = make(scope.$, scope.currentSVG, scope.state, scope.staffHeightOf,
     scope.placeSprints, scope.document,
-    (m) => m + 1, () => {});
+    (m) => m + 1, () => {}, (s) => s);
   api.drawStaffNames();
   return { box, placed };
 }

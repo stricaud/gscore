@@ -60,6 +60,15 @@ a score file yet, and all of it goes through the page reader:
 a PDF like any other file, and several pictures dropped on the window are
 put in order the same way.
 
+Nothing homr cannot read costs the rest. A staff it cannot make out is left
+out, and so is a whole page it finds no staves on — a page of cymbals
+written on a single line, a cover, a blank. A band part printed twice on its
+sheet, one copy above the other to be cut in two, is read once. The score
+opens with what was read, and a window says which pages and staves were
+passed over, each page by the name of the file it came from; the list stays
+under <span class="menu-path">Help → Lines that could not be read</span>.
+Only when no page at all could be read is the file refused.
+
 While homr works the mascot is up with *Importing…* and a percentage, and
 the status line says which page of how many and which staff of how many
 it is on, read from what homr itself reports. A page takes a few seconds on

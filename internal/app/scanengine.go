@@ -312,18 +312,18 @@ func (a *App) handleOpenScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	first := names[0]
 	slowly(w, func() (any, error) {
-		return a.openPictures(r.Context(), eng, paths, first)
+		return a.openPictures(r.Context(), eng, paths, names)
 	}, badRequest)
 }
 
 // openPictures has the page reader read pictures of pages as one score and
 // makes it the document, named after the first page, which is what
 // somebody will look for when they save it.
-func (a *App) openPictures(ctx context.Context, eng scanned.Engine, paths []string, first string) (map[string]any, error) {
+func (a *App) openPictures(ctx context.Context, eng scanned.Engine, paths, names []string) (map[string]any, error) {
+	first := names[0]
 	a.scan.begin()
-	s, err := scanned.ImportFilesWith(ctx, eng, paths, a.scan.report)
+	s, err := scanned.ImportNamedWith(ctx, eng, paths, names, a.scan.report)
 	a.scan.end()
 	if s == nil {
 		if err == nil {

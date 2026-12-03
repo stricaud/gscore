@@ -199,6 +199,10 @@ func recordVideo(ctx context.Context, out io.Writer, s *model.Score, rec recordi
 	if len(missing) > 0 {
 		return errVideoTools(missing)
 	}
+	s, err := filmScore(s, rec)
+	if err != nil {
+		return err
+	}
 	dir, err := os.MkdirTemp("", "gscore-video")
 	if err != nil {
 		return err
@@ -223,9 +227,7 @@ func recordVideo(ctx context.Context, out io.Writer, s *model.Score, rec recordi
 
 	pb := buildPlayback(s)
 	videoProgress.set("pictures", 0, 1)
-	opt := engrave.DefaultOptions()
-	opt.Mode = engrave.Strip
-	lay := engrave.Engrave(s, opt)
+	lay := engrave.Engrave(s, filmOptions(s))
 
 	f, err := newFilm(ctx, lay, pb, rsvg, dir, !rec.NoPiano)
 	if err != nil {
@@ -289,6 +291,47 @@ func recordVideo(ctx context.Context, out io.Writer, s *model.Score, rec recordi
 	return err
 }
 
+// filmScore is the score a film is made of: the one handed over, or that
+// score with only the staves that were asked for.
+//
+// A staff left out is put away as the eye beside its name puts it away —
+// off the page and silent, its bars still counted — on a copy, so that the
+// score being worked on is as it was. The staves keep their numbers, which
+// is what the soundfonts chosen for them and the colours of the piano's
+// keys go by.
+func filmScore(s *model.Score, rec recording) (*model.Score, error) {
+	if !rec.OnlyStaves {
+		return s, nil
+	}
+	want := map[int]bool{}
+	for _, i := range rec.Staves {
+		want[i] = true
+	}
+	film := *s
+	film.Parts = make([]*model.Part, len(s.Parts))
+	any := false
+	for i, p := range s.Parts {
+		staff := *p
+		staff.Hidden = !want[i]
+		film.Parts[i] = &staff
+		any = any || want[i]
+	}
+	if !any {
+		return nil, errors.New("a film needs at least one instrument in it")
+	}
+	return &film, nil
+}
+
+// filmOptions is how the music is laid out for a film: one unbroken strip,
+// and each staff's name in front of it where there is more than one staff
+// to tell apart — the same rule the editor names its staves by.
+func filmOptions(s *model.Score) engrave.Options {
+	opt := engrave.DefaultOptions()
+	opt.Mode = engrave.Strip
+	opt.ShowPartNames = nameTheStaves(s)
+	return opt
+}
+
 // film is everything a frame is drawn from.
 type film struct {
 	ctx   context.Context
@@ -305,6 +348,18 @@ type film struct {
 	piano bool
 	// bands are the pictures of the strip, drawn when first wanted.
 	bands map[int]*image.RGBA
+	// lead is how wide the names in front of the staves are, in pixels,
+	// with the braces and brackets beside them; nothing where the staves
+	// are not named. names is that much of the strip's first picture, kept:
+	// it is drawn over the left of every frame, so the names stay where
+	// they are while the music goes past under them. Written once at the
+	// head of the strip they were gone by the fifth bar.
+	// leadTop is the row that column starts at: what is over the staves
+	// at the head of the strip — the title, the tempo — goes with the
+	// music, and half a title held still is no title.
+	lead    int
+	leadTop int
+	names   *image.RGBA
 	// stamp is gscore's mark in the corner: Gilbert bobbing, as he does
 	// while the editor is busy, and the name under him.
 	stamp *stamp
@@ -339,6 +394,7 @@ func newFilm(ctx context.Context, lay *engrave.Layout, pb Playback, rsvg, dir st
 		bands: map[int]*image.RGBA{},
 	}
 	f.top = videoMargin + (int(room)-f.tall)/2
+	f.lead, f.leadTop = filmLead(lay, scale)
 	st, err := newStamp(ctx, rsvg, dir)
 	if err != nil {
 		return nil, err
@@ -363,6 +419,47 @@ func newFilm(ctx context.Context, lay *engrave.Layout, pb Playback, rsvg, dir st
 		return nil, errors.New("there are no notes to make a film of")
 	}
 	return f, nil
+}
+
+// filmLead is how many pixels of the strip, from its left edge, are the
+// staff names: up to where the staves begin and the line that joins them
+// there, so that what is held still ends as the head of a system does.
+// And the row they start at, a little over the top staff, where a
+// bracket's hook reaches. Nothing where no names were drawn, nor where
+// they would take half the frame.
+func filmLead(lay *engrave.Layout, scale float64) (lead, top int) {
+	if len(lay.Systems) == 0 || !filmHasNames(lay) {
+		return 0, 0
+	}
+	const (
+		joiningLine = 0.3 // staff spaces: the systemic barline and a hair
+		over        = 1.5 // staff spaces above the top line
+	)
+	sys := lay.Systems[0]
+	lead = int(math.Ceil((sys.Left + joiningLine) * scale))
+	if lead <= 0 || lead > videoW/2 || lead >= videoBand {
+		return 0, 0
+	}
+	return lead, max(0, int((sys.Staff-over)*scale))
+}
+
+// hold is how far across the frame the cursor is kept, in pixels: a third
+// of the way, or further where the names are wide, so that there is always
+// music to be seen between them and the cursor.
+func (f *film) hold() int {
+	third := videoLead * videoW
+	return max(int(math.Round(third)), f.lead+videoW*15/100)
+}
+
+// filmHasNames says whether anything is written in front of the staves.
+func filmHasNames(lay *engrave.Layout) bool {
+	left := lay.Systems[0].Left
+	for _, t := range lay.Texts {
+		if t.Anchor == "end" && t.X <= left {
+			return true
+		}
+	}
+	return false
 }
 
 // cursorAt is where the music is at time t, in staff spaces along the strip:
@@ -453,7 +550,7 @@ func (f *film) draw(frame *image.RGBA, t float64) {
 
 	// The music, with the cursor held a third of the way across.
 	cx := f.cursorAt(t) * f.scale
-	left := int(cx - videoLead*videoW)
+	left := int(cx) - f.hold()
 	left = max(0, min(left, f.wide-videoW))
 	for x := 0; x < videoW; {
 		sx := left + x
@@ -470,6 +567,21 @@ func (f *film) draw(frame *image.RGBA, t float64) {
 		h := min(f.tall, b.Bounds().Dy())
 		draw.Draw(frame, image.Rect(x, f.top, x+n, f.top+h), b, image.Pt(bx, 0), draw.Src)
 		x += n
+	}
+	// The names, over whatever of the music has gone under them. Before
+	// the strip has moved they are where they were drawn and this changes
+	// nothing.
+	if f.lead > 0 {
+		if f.names == nil {
+			if b, err := f.band(0); err == nil {
+				box := image.Rect(0, f.leadTop, min(f.lead, b.Bounds().Dx()), min(f.tall, b.Bounds().Dy()))
+				f.names = image.NewRGBA(box)
+				draw.Draw(f.names, box, b, box.Min, draw.Src)
+			}
+		}
+		if f.names != nil && left > 0 {
+			draw.Draw(frame, f.names.Bounds().Add(image.Pt(0, f.top)), f.names, f.names.Bounds().Min, draw.Src)
+		}
 	}
 	// The cursor: a band of colour over the music where it is now.
 	cur := int(cx) - left

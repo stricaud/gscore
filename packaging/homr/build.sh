@@ -23,8 +23,9 @@
 #
 # homr is AGPL-3.0, run as a separate process, and its files are as PyPI
 # ships them. Its licence and its source archive go in the folder with it.
-# It is started through gscore_homr.py, which changes two things as it runs
-# so that a staff homr cannot read does not cost the page; see that file.
+# It is started through gscore_homr.py, which changes a few things as it runs
+# so that a staff or a page homr cannot read does not cost the rest, and a
+# part printed twice on its sheet is read once; see that file.
 
 set -eu
 
@@ -128,8 +129,9 @@ homr is free software under the GNU Affero General Public License,
 version 3 — see LICENSE-homr.txt — by Christian Liebhardt and the homr
 contributors, https://github.com/liebharc/homr. Its files are unmodified;
 gscore_homr.py, beside this file, starts it and changes at run time how
-it cuts out a staff set beside another, and has it carry on past a staff
-it cannot read. Its source is beside this file as homr-$version.tar.gz and at
+it cuts out a staff set beside another, has it carry on past a staff or
+a page it cannot read, and has it read once a page that carries its music
+twice. Its source is beside this file as homr-$version.tar.gz and at
 https://pypi.org/project/homr/$version/. The models it uses are under
 the same licence; the data they were trained on is listed in the
 project's LICENSE_FAQ.md.

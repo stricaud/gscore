@@ -730,6 +730,11 @@ type SystemPos struct {
 	// written over it begins. The difference between them is what the next
 	// pass measures.
 	Staff float64 `json:"staff,omitempty"`
+	// Left is where this system's staves begin across the drawing. What
+	// stands in front of it is the staff names and the braces and brackets
+	// that join the staves — the part of a strip a film holds still while
+	// the music goes past.
+	Left  float64 `json:"left,omitempty"`
 	First int     `json:"first"`
 	Last  int     `json:"last"`
 	// StartsSection says a new movement begins with this system, so the
@@ -4747,6 +4752,7 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		// the page before it.
 		Top:    top - reserved,
 		Staff:  top,
+		Left:   left + lead,
 		Bottom: e.y, First: start, Last: end - 1,
 		StartsSection: e.opensSection(parts, start),
 	})

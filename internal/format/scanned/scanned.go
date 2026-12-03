@@ -216,6 +216,13 @@ func ImportFiles(ctx context.Context, eng Engine, paths []string) (*model.Score,
 // its MusicXML beside the first picture it is given, so the pictures are
 // copied into a folder of their own and named in order first.
 func ImportFilesWith(ctx context.Context, eng Engine, paths []string, report func(Progress)) (*model.Score, error) {
+	return ImportNamedWith(ctx, eng, paths, nil, report)
+}
+
+// ImportNamedWith is ImportFilesWith for pages that are not kept under the
+// names their owner knows them by: names[i] is what paths[i] is called, and
+// is what a page left out is reported as. Without names it is the file's.
+func ImportNamedWith(ctx context.Context, eng Engine, paths, names []string, report func(Progress)) (*model.Score, error) {
 	if len(eng.Command) == 0 {
 		return nil, ErrNoEngine
 	}
@@ -272,54 +279,152 @@ func ImportFilesWith(ctx context.Context, eng Engine, paths []string, report fun
 	}
 	defer f.Close()
 	s, err := musicxml.Import(f)
-	if s != nil && err == nil {
-		if out := leftOut(said.String()); len(out) > 0 {
-			return s, &LeftOut{What: out}
+	if s == nil {
+		return nil, err
+	}
+	if len(names) != len(paths) {
+		names = nil
+		for _, p := range paths {
+			names = append(names, filepath.Base(p))
 		}
 	}
-	return s, err
+	left := leftOut(said.String(), names)
+	if len(left.What) == 0 {
+		return s, err
+	}
+	// What the reader passed over, and then whatever the music it wrote
+	// had wrong with it: one does not hide the other.
+	var also format.Partial
+	if errors.As(err, &also) {
+		left.Also = also.Error()
+		left.What = append(left.What, also.Details()...)
+	} else if err != nil {
+		left.Also = err.Error()
+		left.What = append(left.What, err.Error())
+	}
+	return s, left
 }
 
-// LeftOut is the page reader having read the page but not all of it: the
-// staves it could not make out, which it passed over and said so. The
-// music it did read comes back with this, as a format.Partial.
-type LeftOut struct{ What []string }
+// LeftOut is the page reader having read the pages but not all of them:
+// the staves it could not make out and the pages it found no music on,
+// which it passed over and said so, and the pages that carry their music
+// twice, of which it read one copy. The music it did read comes back with
+// this, as a format.Partial.
+type LeftOut struct {
+	What                  []string
+	Staves, Pages, Copies int
+	// Also is what reading the reader's music had to say, where it said
+	// anything: it goes after what the reader itself passed over.
+	Also string
+}
 
 func (e *LeftOut) Error() string {
-	if len(e.What) == 1 {
-		return "the page reader left out one staff it could not read"
+	var missed []string
+	switch {
+	case e.Pages == 1:
+		missed = append(missed, "one page")
+	case e.Pages > 1:
+		missed = append(missed, fmt.Sprintf("%d pages", e.Pages))
 	}
-	return fmt.Sprintf("the page reader left out %d staves it could not read", len(e.What))
+	switch {
+	case e.Staves == 1:
+		missed = append(missed, "one staff")
+	case e.Staves > 1:
+		missed = append(missed, fmt.Sprintf("%d staves", e.Staves))
+	}
+	var said []string
+	if len(missed) > 0 {
+		said = append(said, "left out "+strings.Join(missed, " and ")+" it could not read")
+	}
+	switch {
+	case e.Copies == 1:
+		said = append(said, "read one copy of a page that carries its music twice")
+	case e.Copies > 1:
+		said = append(said, fmt.Sprintf("read one copy of %d pages that carry their music twice", e.Copies))
+	}
+	short := "the page reader " + strings.Join(said, ", and ")
+	if e.Also != "" {
+		short += "; " + e.Also
+	}
+	return short
 }
 
 // Partial marks this as an incomplete read rather than a failure.
 func (e *LeftOut) Partial() {}
 
-// Details is what the reader said about each staff.
+// Details is what the reader said about each staff and each page.
 func (e *LeftOut) Details() []string { return e.What }
 
-// leftOut picks the staves passed over out of what the reader said. The
-// line is gscore_homr.py's, which is what turns a staff that fails into a
-// staff left out; staves are counted from one here, as people count them.
-func leftOut(said string) []string {
-	var out []string
+// The reader's own lines for what it passed over. They are gscore_homr.py's,
+// which is what turns a staff or a page that fails into one left out.
+const (
+	saidStaff = "Could not read staff "
+	saidPage  = "Could not read page "
+	saidCopy  = "Read one of the two copies of the music on page "
+	saidWhy   = " and left it out:"
+)
+
+// leftOut picks what was passed over out of what the reader said. Staves
+// are counted from one here, as people count them, and a page goes by the
+// name of the file it came from: names are those, in the order they were
+// handed to the reader.
+func leftOut(said string, names []string) *LeftOut {
+	out := &LeftOut{}
 	for _, line := range strings.Split(said, "\n") {
 		line = strings.TrimSpace(line)
-		var n int
-		if _, err := fmt.Sscanf(line, "Could not read staff %d", &n); err != nil {
+		why := ""
+		if i := strings.Index(line, saidWhy); i >= 0 {
+			why = strings.TrimSpace(line[i+len(saidWhy):])
+			line = line[:i]
+		}
+		entry := ""
+		switch {
+		case strings.HasPrefix(line, saidStaff):
+			var n int
+			if _, err := fmt.Sscanf(line, saidStaff+"%d", &n); err != nil {
+				continue
+			}
+			entry = fmt.Sprintf("staff %d, counting down the pages, was left out", n+1)
+			out.Staves++
+		case strings.HasPrefix(line, saidPage):
+			entry = pageName(strings.TrimPrefix(line, saidPage), names) + " was left out"
+			out.Pages++
+		case strings.HasPrefix(line, saidCopy):
+			entry = pageName(strings.TrimPrefix(line, saidCopy), names) +
+				" carries its music twice, and the first copy was read"
+			out.Copies++
+		default:
 			continue
 		}
-		why := ""
-		if i := strings.Index(line, "left it out:"); i >= 0 {
-			why = strings.TrimSpace(line[i+len("left it out:"):])
-		}
-		entry := fmt.Sprintf("staff %d, counting down the pages, was left out", n+1)
 		if why != "" {
 			entry += ": " + why
 		}
-		out = append(out, entry)
+		out.What = append(out.What, entry)
 	}
 	return out
+}
+
+// pageName is a page as the person who chose it would call it, from what
+// the reader calls it. The pages are handed over as page-01, page-02 and so
+// on, and the reader renders a PDF's pages to pictures named after it:
+// page-03.png for its first, page-03_1.png for its second.
+func pageName(file string, names []string) string {
+	file = strings.TrimSpace(file)
+	base := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+	var n int
+	page := 0
+	if i := strings.Index(base, "_"); i >= 0 {
+		fmt.Sscanf(base[i+1:], "%d", &page)
+		base = base[:i]
+	}
+	if _, err := fmt.Sscanf(base, "page-%d", &n); err != nil || n < 1 || n > len(names) {
+		return file
+	}
+	name := names[n-1]
+	if !strings.EqualFold(filepath.Ext(name), ".pdf") {
+		return name
+	}
+	return fmt.Sprintf("page %d of %s", page+1, name)
 }
 
 // tail is the last few lines of what the reader said, for an error message:

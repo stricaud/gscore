@@ -1061,8 +1061,13 @@
         <span><b>Show a piano under the music</b><em>Its keys go down as the notes
           sound. Without it the music has the whole picture.</em></span></label>
     </div>
+    <!-- Who is in the film, where the score has more than one instrument:
+         a staff left out is neither seen nor heard in it. Filled from the
+         score each time; see offerFilmInstruments. -->
+    <p class="small" id="video-staves-title" hidden>The instruments in the video — one left out is neither seen nor heard:</p>
+    <div class="choices" id="video-staves" hidden></div>
     <div class="ask-buttons">
-      <button value="ok" type="submit" class="primary">Export</button>
+      <button value="ok" type="submit" class="primary" id="video-ok">Export</button>
       <button value="cancel" type="submit" formnovalidate>Cancel</button>
     </div>
   </form>

@@ -22,6 +22,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/stricaud/gscore/internal/flac"
 	"github.com/stricaud/gscore/internal/model"
@@ -38,6 +39,11 @@ type recording struct {
 	// NoPiano is for a film of it: the music alone, without the piano along
 	// the bottom whose keys go down as the notes sound.
 	NoPiano bool
+	// Staves, where OnlyStaves says so, are the staves a film is of, by
+	// their numbers in the score: the rest are neither seen nor heard in
+	// it. Without OnlyStaves the film is of the score as it stands.
+	Staves     []int
+	OnlyStaves bool
 }
 
 // readRecording reads the request's query into the choices made in the
@@ -71,6 +77,16 @@ func readRecording(q map[string][]string) recording {
 	}
 	if get("piano") == "0" {
 		rec.NoPiano = true
+	}
+	if said, ok := q["staves"]; ok {
+		rec.OnlyStaves = true
+		for _, list := range said {
+			for _, word := range strings.Split(list, ",") {
+				if n, err := strconv.Atoi(strings.TrimSpace(word)); err == nil && n >= 0 {
+					rec.Staves = append(rec.Staves, n)
+				}
+			}
+		}
 	}
 	return rec
 }

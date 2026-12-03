@@ -2366,7 +2366,7 @@ function sprintRows() {
       part: h.part,
       top: h.staffTop,
       height: staffHeightOf(h),
-      name: (state.info?.parts || [])[h.part]?.name || `Staff ${h.part + 1}`,
+      name: staffTitle(state.info, h.part),
     });
   }
   return [...seen.values()].sort((a, b) => a.top - b.top);
@@ -2905,7 +2905,7 @@ async function loadInfo() {
           <button class="eye" data-show-part="${idx}"
                   title="${p.hidden ? "Show this staff" : "Hide this staff"}"
                   aria-pressed="${p.hidden ? "true" : "false"}">${p.hidden ? "◌" : "●"}</button>
-          <span>${escapeHTML(p.name)}</span>
+          <span>${escapeHTML(staffTitle(i, idx))}</span>
         </div>
         <div><span>Clef</span><b>${p.clef}</b></div>
         <div><span>Key</span><button class="linklike" data-key-part="${idx}">${p.key}</button></div>
@@ -4557,6 +4557,75 @@ function remember(key, value) {
 // file, and whether the one you have covers the instruments in this
 // particular score is a real question with a real answer — a brass band
 // scored into a piano soundfont comes out as nine pianos, silently.
+// staffTitle is what a staff is called where the staves are listed to be
+// chosen among: the name it has, except for the two staves of one
+// instrument joined by a brace, which are its right hand and its left.
+//
+// A piano's staves carry whatever the file they came from called them —
+// "Piano" over "Voice P1", read from MusicXML — and neither name says which
+// is which. The brace does: the upper staff of the pair is the right hand.
+function staffTitle(info, idx) {
+  const parts = info?.parts || [];
+  const own = parts[idx]?.name || t("Staff {n}").replace("{n}", idx + 1);
+  const pair = (info?.groups || []).find((g) =>
+    g.symbol === "brace" && g.last === g.first + 1 && idx >= g.first && idx <= g.last);
+  if (!pair) return own;
+  const whose = pair.name || parts[pair.first]?.name || "";
+  if (!whose) return own;
+  return (idx === pair.first ? t("{name} right hand") : t("{name} left hand"))
+    .replace("{name}", whose);
+}
+
+// filmInstruments lists who is in the score, for choosing who is in a film
+// of it: every staff by what staffTitle calls it, a piano's two hands
+// apart, so that either can be left out or both. shown is whether the
+// staff is on the page now, which is how the list opens.
+function filmInstruments(info) {
+  return (info?.parts || []).map((p, i) => ({
+    name: staffTitle(info, i), staves: [i], shown: !p.hidden,
+  }));
+}
+
+// offerFilmInstruments puts that list in the video window as boxes to
+// tick, and answers with a function that says which staves were chosen —
+// or nothing, where the choice is the score as it stands, or there was no
+// choice to make. A film of nobody cannot be asked for: the button waits
+// for one box.
+function offerFilmInstruments(list) {
+  const box = $("#video-staves");
+  const title = $("#video-staves-title");
+  const ok = $("#video-ok");
+  box.textContent = "";
+  ok.disabled = false;
+  box.hidden = title.hidden = list.length < 2;
+  if (list.length < 2) return () => null;
+  const ticks = list.map((inst) => {
+    const label = document.createElement("label");
+    const tick = document.createElement("input");
+    tick.type = "checkbox";
+    tick.checked = inst.shown;
+    const words = document.createElement("span");
+    const name = document.createElement("b");
+    name.textContent = inst.name;
+    words.append(name);
+    label.append(tick, words);
+    box.append(label);
+    tick.addEventListener("change", () => {
+      ok.disabled = !ticks.some((c) => c.checked);
+    });
+    return tick;
+  });
+  ok.disabled = !ticks.some((c) => c.checked);
+  return () => filmStaves(list, ticks.map((c) => c.checked));
+}
+
+// filmStaves is the staves a film is of, from which instruments were
+// ticked: nothing where that is the score as it stands.
+function filmStaves(list, ticked) {
+  if (list.every((inst, i) => ticked[i] === inst.shown)) return null;
+  return list.flatMap((inst, i) => (ticked[i] ? inst.staves : []));
+}
+
 // exportVideo makes a film of the score playing, after making sure the two
 // programs it needs are there — and saying which are not, and how to get
 // them, where they are not.
@@ -4580,6 +4649,8 @@ async function exportVideo() {
   const dlg = $("#video");
   const piano = $("#video-piano");
   piano.checked = remembered("videoPiano") !== "0";
+  // And who is in it: every instrument on the page, unless told otherwise.
+  const chosen = offerFilmInstruments(filmInstruments(state.info));
   const answer = await new Promise((resolve) => {
     const done = () => {
       dlg.removeEventListener("close", done);
@@ -4594,6 +4665,8 @@ async function exportVideo() {
   // Through the soundfont chosen for recording, as the audio export is.
   const p = new URLSearchParams({ as: "mp4", font: await rememberedRecordFont() || "" });
   if (!piano.checked) p.set("piano", "0");
+  const staves = chosen();
+  if (staves) p.set("staves", staves.join(","));
   status("Making the video… a minute or two for a few minutes of music");
   // How far it has got, in the busy window, a couple of times a second.
   const said = { sound: t("Making the sound…"), pictures: t("Drawing the score…"),

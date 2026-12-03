@@ -153,6 +153,28 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 
 	names := map[string]string{}
 	programs := map[string]model.Instrument{}
+	// The drums each part declares, by the name its notes call them by.
+	//
+	// A drum kit is written as one part holding a list of instruments,
+	// each with the General MIDI key it plays, and every note names the
+	// one it is. That name is the only thing in the file that says what
+	// is struck. Without it the reader kept where each note was drawn and
+	// nothing else, so a drum part came back as notes on a staff and was
+	// played as those notes — on a piano.
+	kits := map[string]map[string]int{}
+	for _, sp := range doc.PartList.ScoreParts {
+		for _, mi := range sp.MidiInsts {
+			// Counted from one in the file, like the program.
+			key := mi.Unpitched - 1
+			if key < model.PercussionLowKey || key > model.PercussionHighKey {
+				continue
+			}
+			if kits[sp.ID] == nil {
+				kits[sp.ID] = map[string]int{}
+			}
+			kits[sp.ID][mi.ID] = key
+		}
+	}
 	for _, sp := range doc.PartList.ScoreParts {
 		names[sp.ID] = sp.Name
 		// The name first, where it names something.
@@ -169,9 +191,17 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 		// the program to answer as it always did.
 		if inst, ok := model.InstrumentNamed(sp.Name); ok {
 			programs[sp.ID] = inst
-		} else if sp.MidiInst != nil && sp.MidiInst.Program > 0 {
-			// Counted from one in the file, from zero in General MIDI.
-			programs[sp.ID] = model.Instrument(sp.MidiInst.Program - 1)
+			continue
+		}
+		// The first that names a program: a part with several instruments
+		// is a kit, whose program says nothing, or a player doubling, who
+		// starts on the first.
+		for _, mi := range sp.MidiInsts {
+			if mi.Program > 0 {
+				// Counted from one in the file, from zero in General MIDI.
+				programs[sp.ID] = model.Instrument(mi.Program - 1)
+				break
+			}
 		}
 	}
 
@@ -247,6 +277,11 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 			clef model.Clef
 		}
 		state := make([]signature, staves)
+		// Which staves the file has given a transposition.
+		transposed := make([]bool, staves)
+		// How many lines each staff is ruled with, where the file has
+		// said: a drum's place on one line is not its place on five.
+		ruled := make([]int, staves)
 		for i, p := range parts {
 			// Seeded with what the part starts as, so that a file which
 			// states nothing until its second bar is not read as changing
@@ -271,11 +306,20 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 			// the second staff's own clef, written after the first
 			// staff's notes and a backup, is still that staff's first.
 			seenNote := make([]bool, staves+1)
+			// The clef each staff is in as the bar is read through, for
+			// the drums: where one is drawn means nothing without it.
+			inForce := make([]model.Clef, staves)
+			for i := range inForce {
+				inForce[i] = state[i].clef
+			}
 			for _, it := range xm.Content {
 				if it.Note != nil {
 					if st := staffOf(it.Note.Staff); st <= staves {
 						seenNote[st] = true
+						it.Note.onDrumStaff = inForce[st-1] == model.Percussion
+						it.Note.staffLines = ruled[st-1]
 					}
+					it.Note.drumKey = drumOf(it.Note, kits[xp.ID])
 				}
 				a := it.Attributes
 				if a == nil {
@@ -313,6 +357,7 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 							continue
 						}
 						c := convertClef(&a.Clefs[ci], lg)
+						inForce[i] = c
 						if seenNote[staff] {
 							// Written after notes, the clef changes
 							// partway through the bar: it goes on the
@@ -334,6 +379,35 @@ func convert(doc *scorePartwise, lg *log) (*model.Score, error) {
 						}
 						if n := a.Details[di].Lines; n != nil && *n > 0 && *n < 5 {
 							chg[i].lines = *n
+						}
+						if n := a.Details[di].Lines; n != nil && *n > 0 {
+							ruled[i] = *n
+						}
+					}
+					// What the staff sounds as. The notes of a transposing
+					// part are in the file as its player reads them, and
+					// this is the only thing that says they are not what
+					// is heard: left unread, an alto saxophone's part was
+					// played a major sixth too high, in tune with nothing
+					// around it.
+					for ti := range a.Transposes {
+						if n := a.Transposes[ti].Number; n != 0 && n != staff {
+							continue
+						}
+						t := convertTranspose(&a.Transposes[ti], lg)
+						switch {
+						case !transposed[i]:
+							parts[i].Transpose = t
+							transposed[i] = true
+						case t != parts[i].Transpose:
+							// A player putting down the clarinet in B flat
+							// and picking up the one in A. gscore gives a
+							// staff one transposition, so the bars after
+							// the change are read in the first.
+							lg.say("a staff that changes transposition "+
+								"partway through (in bar %d) keeps the one "+
+								"it starts in; the bars after the change "+
+								"sound in the wrong key", len(parts[i].Measures)+1)
 						}
 					}
 				}
@@ -1828,10 +1902,42 @@ func convertNote(xn *xmlNote, dur model.Duration, lg *log) *model.Note {
 	// note it is. That line is a position, so it is kept as one.
 	if xn.Pitch == nil && xn.Unpitched != nil {
 		step, _ := model.StepFromLetter(firstByte(xn.Unpitched.Step))
-		return &model.Note{
+		n := &model.Note{
 			Pitch: model.Pitch{Step: step, Octave: xn.Unpitched.Octave},
 			Dur:   dur,
 		}
+		at := drumStep(n.Pitch)
+		// A staff of fewer lines is drawn as the middle of the usual five,
+		// and the file counts from its own bottom line: the one line of a
+		// triangle part is the file's first line and gscore's third.
+		if xn.staffLines > 0 && xn.staffLines < 5 {
+			at += 5 - xn.staffLines
+		}
+		if strings.TrimSpace(xn.Unpitched.Step) == "" {
+			// No place given at all, which the specification reads as the
+			// middle line. It was read as the C five octaves down, and
+			// drawn there.
+			at = percussionMiddle
+			n.Pitch = model.Pitch{Step: model.StepB, Octave: 4}
+		}
+		if xn.onDrumStaff {
+			// gscore's drum staff counts from its middle line, where
+			// the file counts as a treble clef would. Kept as the file
+			// had it, the bass drum was drawn on the fourth line and
+			// the cymbals a long way above the staff.
+			n.Pitch = model.PitchFromDiatonicIndex(at - percussionMiddle)
+		}
+		strikeDrum(n, xn, at, lg)
+		// A drum is accented, rolled, tied and stemmed like any note. It
+		// used to be handed back here with none of that read.
+		switch xn.Stem {
+		case "up":
+			n.Stem = model.StemUp
+		case "down":
+			n.Stem = model.StemDown
+		}
+		applyNotations(&n.Marks, xn)
+		return n
 	}
 	step, _ := model.StepFromLetter(firstByte(xn.Pitch.Step))
 	alter := 0
@@ -1889,9 +1995,144 @@ func convertNote(xn *xmlNote, dur model.Duration, lg *log) *model.Note {
 	case "down":
 		n.Stem = model.StemDown
 	}
+	// Some writers give a drum a pitch — the line it is drawn on — and
+	// leave it to the instrument to say it is a drum. The instrument is
+	// the one to believe: a note that plays key 38 is a snare whatever
+	// it was spelled as.
+	if xn.drumKey > 0 || xn.Notehead != "" {
+		strikeDrum(n, xn, drumStep(n.Pitch), lg)
+	}
 
 	applyNotations(&n.Marks, xn)
 	return n
+}
+
+// percussionMiddle is the staff step of the middle line, counting half
+// spaces up from the bottom one, which is how the kit's table counts and
+// not how a pitch does: on gscore's drum staff a note on the middle line
+// has a diatonic index of nothing.
+const percussionMiddle = 4
+
+// drumStep is the staff step a drum is written on, counting half spaces up
+// from the bottom line.
+//
+// The file gives the place as a step and an octave and means them the way
+// a treble clef reads them, which is the convention every program writing
+// drums follows: the bass drum in the bottom space is an F, the snare in
+// the third a C. The E on the bottom line is two steps above middle C.
+func drumStep(written model.Pitch) int {
+	return written.DiatonicIndex() - 2
+}
+
+// drumOf is the drum a note plays by the part's own list of instruments,
+// or nothing where the list does not say.
+//
+// A note names its instrument. One that names none, in a part that has
+// only the one drum, is that drum: a triangle part declares a triangle
+// and then writes notes, and saying so again on each of them would be
+// saying nothing.
+func drumOf(xn *xmlNote, kit map[string]int) int {
+	if len(kit) == 0 {
+		return 0
+	}
+	if xn.Instrument != nil {
+		return kit[xn.Instrument.ID]
+	}
+	if xn.Unpitched != nil && len(kit) == 1 {
+		for _, key := range kit {
+			return key
+		}
+	}
+	return 0
+}
+
+// strikeDrum says which drum a note is and what its head looks like.
+//
+// The file's instrument comes first, since it is the one thing there that
+// was written to say so. A file that names none has only where the note is
+// drawn, and that is read against gscore's own kit: the space above the
+// bottom line is a bass drum because drummers agree it is. Two programs do
+// not always agree on the cymbals, so that is a guess — but the other
+// answer is a drum part played on a piano, which is not a guess anybody
+// would thank us for declining to make.
+//
+// The position is left where the file put it either way. It is what was on
+// the page. at is that position, as a step of the staff.
+func strikeDrum(n *model.Note, xn *xmlNote, at int, lg *log) {
+	head, said := noteheadOf(xn.Notehead, lg)
+	if said {
+		n.Head = head
+	}
+	switch {
+	case xn.drumKey > 0:
+		n.Percussion = xn.drumKey
+		if pn, ok := model.PercussionByKey(xn.drumKey); ok && !said {
+			n.Head = pn.Head
+		}
+	case xn.Unpitched != nil:
+		pn, ok := model.PercussionFor(at)
+		if !ok {
+			return
+		}
+		if pn.Step != at {
+			lg.say("a drum written where gscore's kit has none (%s%d) was "+
+				"read as the nearest one, the %s", xn.Unpitched.Step,
+				xn.Unpitched.Octave, strings.ToLower(pn.Name))
+		}
+		// Where two share a position the head tells them apart: a cross
+		// in a circle on the hi-hat's line is the open one.
+		for _, alt := range model.PercussionAt(pn.Step) {
+			if said && alt.Head == head {
+				pn = alt
+				break
+			}
+		}
+		n.Percussion = pn.Key
+		if !said {
+			n.Head = pn.Head
+		}
+	}
+}
+
+// noteheadValues are the notehead shapes MusicXML names that gscore draws.
+var noteheadValues = map[string]model.NoteheadKind{
+	"normal":            model.HeadNormal,
+	"x":                 model.HeadX,
+	"cross":             model.HeadX,
+	"circle-x":          model.HeadCircleX,
+	"triangle":          model.HeadTriangle,
+	"inverted triangle": model.HeadTriangle,
+	"diamond":           model.HeadDiamond,
+	"slash":             model.HeadSlash,
+}
+
+// noteheadOf is the shape a <notehead> asks for, and whether it asked.
+func noteheadOf(s string, lg *log) (model.NoteheadKind, bool) {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if s == "" {
+		return model.HeadNormal, false
+	}
+	if h, ok := noteheadValues[s]; ok {
+		return h, true
+	}
+	lg.say("a %q notehead is not one gscore draws; it was drawn as an "+
+		"ordinary one", s)
+	return model.HeadNormal, false
+}
+
+// convertTranspose is the interval between what a staff reads and what is
+// heard, as the file gives it.
+func convertTranspose(t *transpose, lg *log) model.Transposition {
+	chromatic := int(math.Round(t.Chromatic))
+	if t.Chromatic != float64(chromatic) {
+		lg.say("a transposition of %g semitones was rounded to %d",
+			t.Chromatic, chromatic)
+	}
+	return model.Transposition{
+		Diatonic:     t.Diatonic,
+		Chromatic:    chromatic,
+		OctaveChange: t.OctaveChange,
+	}
 }
 
 // applyNotations writes onto an element everything the file says about it

@@ -7,12 +7,16 @@ import (
 	"context"
 	"encoding/json"
 	"image"
+	"image/color"
+	"image/draw"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
+	"github.com/stricaud/gscore/internal/engrave"
 	"github.com/stricaud/gscore/internal/model"
 )
 
@@ -218,5 +222,185 @@ func TestAFilmIsMade(t *testing.T) {
 	}
 	if !bytes.Contains(probe, []byte("h264")) || !bytes.Contains(probe, []byte("aac")) {
 		t.Errorf("the film is not H.264 with AAC sound: %s", probe)
+	}
+}
+
+// twoNamed is a flute over a tuba, a bar of quarters each.
+func twoNamed() *model.Score {
+	s := model.NewScore()
+	bar := func(st model.Step, octave int) []*model.Measure {
+		var els []model.Element
+		for i := 0; i < 4; i++ {
+			els = append(els, &model.Note{Pitch: model.Pitch{Step: st, Octave: octave},
+				Dur: model.Duration{Num: 1, Den: 4}})
+		}
+		return []*model.Measure{{Voices: []*model.Voice{{Elements: els}}}}
+	}
+	flute := s.Parts[0]
+	flute.Name, flute.Measures = "Flute", bar(model.StepC, 5)
+	tuba := *flute
+	tuba.Name, tuba.Measures = "Tuba", bar(model.StepG, 3)
+	s.Parts = append(s.Parts, &tuba)
+	return s
+}
+
+// A film of more than one staff says which is which, in front of the
+// staves; a film of one staff has nothing to tell it from.
+func TestAFilmNamesItsStaves(t *testing.T) {
+	if opt := filmOptions(model.NewScore()); opt.ShowPartNames || opt.Mode != engrave.Strip {
+		t.Errorf("one staff: names %v, mode %v", opt.ShowPartNames, opt.Mode)
+	}
+	s := twoNamed()
+	opt := filmOptions(s)
+	if !opt.ShowPartNames || opt.Mode != engrave.Strip {
+		t.Fatalf("two staves: names %v, mode %v", opt.ShowPartNames, opt.Mode)
+	}
+	lay := engrave.Engrave(s, opt)
+	const scale = 20.0
+	lead, top := filmLead(lay, scale)
+	if lead <= 0 {
+		t.Fatalf("the names take %d pixels", lead)
+	}
+	// What is held starts a little over the top staff and no higher: a
+	// title over the head of the strip goes with the music.
+	if staff := lay.Systems[0].Staff * scale; float64(top) > staff-scale || float64(top) < staff-2*scale {
+		t.Errorf("the names are held from row %d, with the top staff at %.0f", top, staff)
+	}
+	seen := map[string]bool{}
+	for _, tx := range lay.Texts {
+		if tx.S == "Flute" || tx.S == "Tuba" {
+			seen[tx.S] = true
+			if tx.Anchor != "end" || tx.X*scale > float64(lead) || tx.Y*scale < float64(top) {
+				t.Errorf("%s is written at %.1f, outside the %d pixels held still", tx.S, tx.X*scale, lead)
+			}
+		}
+	}
+	if !seen["Flute"] || !seen["Tuba"] {
+		t.Errorf("the names drawn: %v", seen)
+	}
+	// And the music starts after them: nothing of a note is held still.
+	for _, h := range lay.Hits {
+		for _, el := range h.Elements {
+			if el.X*scale < float64(lead) {
+				t.Errorf("a note at %.1f is under the names", el.X*scale)
+			}
+		}
+	}
+	// One staff has no names and nothing is held.
+	one := model.NewScore()
+	if got, _ := filmLead(engrave.Engrave(one, filmOptions(one)), scale); got != 0 {
+		t.Errorf("one staff holds %d pixels still", got)
+	}
+}
+
+// The names stay at the left of the frame while the music goes past under
+// them. Written once at the head of the strip they were gone by bar five.
+func TestTheNamesStayWhileTheMusicGoesPast(t *testing.T) {
+	blank := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+	st := &stamp{word: blank}
+	for k := 0; k < stampFrames; k++ {
+		st.poses = append(st.poses, blank)
+	}
+	names := color.RGBA{10, 20, 30, 255}
+	music := color.RGBA{200, 100, 50, 255}
+	const lead, tall, over = 300, 100, 30
+	band := func(first bool) *image.RGBA {
+		b := image.NewRGBA(image.Rect(0, 0, videoBand, tall))
+		draw.Draw(b, b.Bounds(), image.NewUniform(music), image.Point{}, draw.Src)
+		if first {
+			draw.Draw(b, image.Rect(0, 0, lead, tall), image.NewUniform(names), image.Point{}, draw.Src)
+		}
+		return b
+	}
+	f := &film{
+		scale: 10, top: videoMargin, tall: tall, wide: 4 * videoBand, lead: lead, leadTop: over,
+		bands: map[int]*image.RGBA{0: band(true), 1: band(false), 2: band(false), 3: band(false)},
+		stamp: st,
+		// At the head of the strip, and then well into its third picture.
+		path: []cursorPoint{{0, 40}, {10, float64(2*videoBand+900) / 10}},
+	}
+	frame := image.NewRGBA(image.Rect(0, 0, videoW, videoH))
+	f.draw(frame, 0)
+	if c := frame.RGBAAt(lead/2, videoMargin+tall/2); c != names {
+		t.Errorf("before the strip has moved the names are %v", c)
+	}
+	f.draw(frame, 10)
+	if c := frame.RGBAAt(lead/2, videoMargin+tall/2); c != names {
+		t.Errorf("with the music well on, the left of the frame is %v and not the names", c)
+	}
+	if c := frame.RGBAAt(lead+5, videoMargin+tall/2); c != music {
+		t.Errorf("just right of the names is %v and not the music", c)
+	}
+	// Over the staves nothing is held: the title went with the music.
+	if c := frame.RGBAAt(lead/2, videoMargin+over/2); c != music {
+		t.Errorf("above the staves the left of the frame is %v: the head of the strip was held too", c)
+	}
+	// The cursor is clear of them.
+	if hold := f.hold(); hold < lead+100 {
+		t.Errorf("the cursor is held at %d, with the names %d wide", hold, lead)
+	}
+	wide := &film{lead: 700}
+	if hold := wide.hold(); hold < 700+videoW/10 {
+		t.Errorf("under wide names the cursor is held at %d", hold)
+	}
+}
+
+// A film can be of some of the instruments: the others are neither seen
+// nor heard in it, and the score itself is as it was.
+func TestAFilmCanLeaveInstrumentsOut(t *testing.T) {
+	if rec := readRecording(map[string][]string{}); rec.OnlyStaves {
+		t.Error("nothing said, and staves were chosen")
+	}
+	rec := readRecording(map[string][]string{"staves": {"1, 3,x,-2"}})
+	if !rec.OnlyStaves || len(rec.Staves) != 2 || rec.Staves[0] != 1 || rec.Staves[1] != 3 {
+		t.Errorf("staves=1,3 was read as %v %v", rec.OnlyStaves, rec.Staves)
+	}
+
+	s := twoNamed()
+	same, err := filmScore(s, recording{})
+	if err != nil || same != s {
+		t.Errorf("with nothing chosen the film is of another score: %v", err)
+	}
+	film, err := filmScore(s, recording{OnlyStaves: true, Staves: []int{1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !film.Parts[0].Hidden || film.Parts[1].Hidden {
+		t.Errorf("the tuba alone: flute hidden %v, tuba hidden %v", film.Parts[0].Hidden, film.Parts[1].Hidden)
+	}
+	if s.Parts[0].Hidden || s.Parts[1].Hidden {
+		t.Error("making the film put a staff of the score away")
+	}
+	for _, ev := range buildPlayback(film).Events {
+		if ev.Part != 1 {
+			t.Fatalf("the flute is heard in a film of the tuba alone: %+v", ev)
+		}
+	}
+	if len(buildPlayback(film).Events) != 4 {
+		t.Errorf("the tuba plays %d notes, want 4", len(buildPlayback(film).Events))
+	}
+	// Still named: there is another staff in the score to tell it from.
+	lay := engrave.Engrave(film, filmOptions(film))
+	named := false
+	for _, tx := range lay.Texts {
+		if tx.S == "Flute" {
+			t.Error("the flute is drawn in a film of the tuba alone")
+		}
+		named = named || tx.S == "Tuba"
+	}
+	if !named {
+		t.Error("the tuba, alone in the film, is not named")
+	}
+	// A staff the score has put away can be asked back for the film.
+	s.Parts[0].Hidden = true
+	film, _ = filmScore(s, recording{OnlyStaves: true, Staves: []int{0, 1}})
+	if film.Parts[0].Hidden {
+		t.Error("a staff asked for was left out because the score has it put away")
+	}
+	s.Parts[0].Hidden = false
+	// And a film of nothing is refused, in words.
+	if _, err := filmScore(s, recording{OnlyStaves: true}); err == nil ||
+		!strings.Contains(err.Error(), "at least one instrument") {
+		t.Errorf("a film of no instruments: %v", err)
 	}
 }

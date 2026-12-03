@@ -1300,6 +1300,10 @@ body.player #canvas text.g[data-ref] { cursor: default; }
   color: var(--muted);
   margin-bottom: 4px;
 }
+/* A message with nothing to type hides the label, and "display: block"
+   above outranks the hidden attribute: every such message ended in the
+   word "Value". */
+#ask label[hidden] { display: none; }
 #ask input[type="text"], #ask input[type="search"], #ask select {
   width: 100%;
   font: inherit;
@@ -1369,6 +1373,9 @@ body.fullscreen #canvas-wrap { padding: 10px; }
 .choices input { margin-top: 2px; }
 .choices span { display: flex; flex-direction: column; gap: 1px; }
 .choices b { font-weight: 600; }
+/* A band is twenty instruments: the list scrolls, the window does not grow. */
+#video-staves { max-height: 38vh; overflow-y: auto; margin-top: 4px; }
+#video-staves-title { margin: 12px 0 0; }
 .choices em { font-style: normal; font-size: calc(11px * var(--ui-scale)); color: var(--muted); }
 /* The staves to print, indented under "Score and parts" as what belongs to
    it. Tighter than the choices above: these are a checklist, not three

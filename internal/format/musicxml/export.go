@@ -119,9 +119,9 @@ func build(s *model.Score) *scorePartwise {
 		}
 		sp := scorePart{ID: id, Name: name}
 		// MusicXML counts programs from one.
-		sp.MidiInst = &midiInstrument{
+		sp.MidiInsts = []midiInstrument{{
 			ID: id + "-I1", Program: int(p.Instrument) + 1, Channel: pi + 1,
-		}
+		}}
 		doc.PartList.ScoreParts = append(doc.PartList.ScoreParts, sp)
 		doc.Parts = append(doc.Parts, buildPart(s, p, id, pi, divisions))
 	}

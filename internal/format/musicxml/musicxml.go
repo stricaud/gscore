@@ -146,9 +146,13 @@ type partList struct {
 }
 
 type scorePart struct {
-	ID       string          `xml:"id,attr"`
-	Name     string          `xml:"part-name"`
-	MidiInst *midiInstrument `xml:"midi-instrument,omitempty"`
+	ID   string `xml:"id,attr"`
+	Name string `xml:"part-name"`
+	// A slice, because a drum kit is one part and many instruments: the
+	// file lists the bass drum, the snare and each cymbal separately, and
+	// every note says which of them it is. Read as one, only the last of
+	// them was kept and none of the notes knew what they were.
+	MidiInsts []midiInstrument `xml:"midi-instrument,omitempty"`
 }
 
 // midiInstrument is how MusicXML says what a staff sounds as. The program is
@@ -158,6 +162,10 @@ type midiInstrument struct {
 	ID      string `xml:"id,attr"`
 	Program int    `xml:"midi-program"`
 	Channel int    `xml:"midi-channel,omitempty"`
+	// Unpitched is the drum this instrument is: a General MIDI percussion
+	// key, counted from one like the program, so the bass drum on key 36
+	// is written 37.
+	Unpitched int `xml:"midi-unpitched,omitempty"`
 }
 
 type xmlPart struct {
@@ -183,6 +191,24 @@ type attributes struct {
 	// anything to do with is the line count: a drum with no pitch is
 	// written on one line, and five would be a different instrument.
 	Details []staffDetails `xml:"staff-details,omitempty"`
+	// What the staff sounds as against what it reads. One per staff where
+	// a part's staves differ, numbered like the clefs.
+	Transposes []transpose `xml:"transpose,omitempty"`
+}
+
+// transpose is the interval from what is written to what is heard: an alto
+// saxophone's is five steps and nine semitones down. The notes of such a
+// part are in the file as the player reads them, which is how gscore keeps
+// them too, so this is all that has to be carried across.
+type transpose struct {
+	// Which staff of the part. No number means all of them.
+	Number   int `xml:"number,attr,omitempty"`
+	Diatonic int `xml:"diatonic"`
+	// A decimal in the specification, for the instruments tuned between
+	// the keys. Read as a whole number it ended the import of the whole
+	// file at the first one that was not.
+	Chromatic    float64 `xml:"chromatic"`
+	OctaveChange int     `xml:"octave-change"`
 }
 
 type staffDetails struct {
@@ -668,6 +694,32 @@ type xmlNote struct {
 	// A cue note is drawn small and is not played. gscore keeps the size
 	// and plays it anyway, which is the lesser of the two wrongs.
 	Cue *empty `xml:"cue,omitempty"`
+	// Which of the part's instruments plays this note. On a drum staff it
+	// is the only thing that says what is struck: the position is where
+	// the note is drawn, and two programs do not agree on where a hi-hat
+	// goes.
+	Instrument *instrumentRef `xml:"instrument,omitempty"`
+	// The shape of the notehead, where it is not the ordinary one: the
+	// cross a cymbal is written with.
+	Notehead string `xml:"notehead,omitempty"`
+
+	// drumKey is the drum the part's own instrument list gives this note,
+	// worked out before the bar is converted (see convert). Not in the
+	// file.
+	drumKey int
+	// onDrumStaff says the note is written under the percussion clef,
+	// which decides how its place on the staff is read. Not in the file
+	// either.
+	onDrumStaff bool
+	// staffLines is how many lines that staff is ruled with, or nothing
+	// for the usual five.
+	staffLines int
+}
+
+// instrumentRef is <instrument id="…"/>, naming one of the instruments the
+// part declared.
+type instrumentRef struct {
+	ID string `xml:"id,attr"`
 }
 
 type timeModElem struct {

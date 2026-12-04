@@ -535,6 +535,12 @@ at its tips, how high it may rise and how quickly, how level the middle of a
 long slur runs, how far a tie stands off its note and the least length it is
 given.
 
+Beams are grouped the way printed music groups them: eighths by the half bar
+in four-four, anything shorter a beat at a time. A beam slants with a figure
+that rises or falls and lies level over one that turns back on itself, and
+*How far a beam may slant*, on the Beams page, scales the slant — nothing at
+all sets every beam level.
+
 <span class="menu-path">Score → Lines of music…</span> says where a line of
 music ends, overruling the engraver's fitting — and pins those bars so they
 stop moving about.

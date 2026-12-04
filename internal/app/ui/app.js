@@ -12031,6 +12031,12 @@ const KNOB_PICTURES = {
   beamSpacing: { l: [[2, 2.6, 2, -1, 0.12], [5, 2.6, 5, -1, 0.12],
     [1.94, 2.6, 5.06, 2.6, 0.5], [1.94, 1.6, 5.06, 1.6, 0.5]],
     v: [6, 2.35, 1.85] },
+  // How far it falls from one end to the other: two notes a way apart,
+  // the beam over them, and the fall marked at its far end.
+  beamSlant: { g: [["\ue0a4", 0.9, -3], ["\ue0a4", 5.9, 0]],
+    l: [[2.02, -3, 2.02, 3.6, 0.12], [7.02, 0, 7.02, 5.6, 0.12],
+      [1.96, 3.6, 7.08, 5.6, 0.5]],
+    v: [8.2, 3.6, 5.6] },
 
   // Stems and ledger lines.
   stemThickness: { g: [["\ue1d5", 1.6, -2]], l: [[2.76, -2, 2.76, 5, 0.12, 1]] },

@@ -117,6 +117,11 @@ type Spacings struct {
 	TieLift      float64
 	TieRoom      float64
 
+	// BeamSlant scales how far a beam may fall across its group: one is
+	// what the handbooks' table allows, less is a flatter page, nothing is
+	// every beam level.
+	BeamSlant float64
+
 	// Margin is the blank border around the music.
 	Margin float64
 
@@ -200,8 +205,10 @@ func DefaultSpacings() Spacings {
 		TieRatio:     0.25,
 		TieLift:      0.45,
 		TieRoom:      1.6,
-		StaffGap:     7,
-		SystemGap:    5,
+
+		BeamSlant: 1,
+		StaffGap:  7,
+		SystemGap: 5,
 
 		Margin: 4,
 	}

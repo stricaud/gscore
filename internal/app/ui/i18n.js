@@ -616,6 +616,7 @@ const MESSAGES = {
   "Slur thickness at its middle": "Épaisseur de la liaison en son milieu",
   "Tie thickness at its middle": "Épaisseur de la liaison de tenue en son milieu",
   "Slur thickness at its tips": "Épaisseur de la liaison à ses pointes",
+  "How far a beam may slant": "Inclinaison maximale d’une ligature",
   "Profile": "Profil",
   "Save as a profile…": "Enregistrer comme profil…",
   "Save as a profile": "Enregistrer comme profil",

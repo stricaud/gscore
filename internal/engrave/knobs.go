@@ -145,6 +145,9 @@ var Knobs = []Knob{
 	{"beamSpacing", "Space between beams", "Beams", 0.1, 0.8, "spaces",
 		func(o *Options) float64 { return o.Defaults.BeamSpacing },
 		func(o *Options, v float64) { o.Defaults.BeamSpacing = v }},
+	{"beamSlant", "How far a beam may slant", "Beams", 0, 1.5, "",
+		func(o *Options) float64 { return o.Spacings.BeamSlant },
+		func(o *Options, v float64) { o.Spacings.BeamSlant = v }},
 
 	// Stems and ledger lines
 	{"stemThickness", "Stem thickness", "Stems and ledger lines", 0.04, 0.4, "spaces",

@@ -6,9 +6,9 @@ abc/boite-musique.abc a0cc432bd620449b 514
 abc/decoration.abc c8f4673a8e66ca93 31
 abc/pitch.abc 376aa6d8311eb1d1 227
 abc/sunshine.abc caf5efda829588aa 134
-samples/altes-10e-solo.abc b6e932b8fede2910 9767
+samples/altes-10e-solo.abc f6b0cbff2ce6d164 9789
 samples/boite-musique.abc a0cc432bd620449b 514
-scores/Black-and-Tan-Fantasy.gscore 16f35c99f95b0d04 2412
+scores/Black-and-Tan-Fantasy.gscore bea22837d4dac2de 2412
 scores/Bumpty-Bump.gscore c4c870cfa99cef86 3015
 suite/01a-Pitches-Pitches.musicxml 5177aba21f65c2bd 548
 suite/01b-Pitches-Intervals.musicxml 6f4787733f66de48 405
@@ -29,7 +29,7 @@ suite/03b-Rhythm-Backup.musicxml cab71fe356bef636 24
 suite/03c-Rhythm-DivisionChange.musicxml 716bbc345b77f87f 27
 suite/03d-Rhythm-DottedDurations-Factors.musicxml fabe867cfddaf56a 86
 suite/03e-Rhythm-No-Divisions.musicxml d15f880bbc29f364 13
-suite/03e-Rhythm-SecondaryBeamBreaks.musicxml 50805d432f7765d9 85
+suite/03e-Rhythm-SecondaryBeamBreaks.musicxml 1081a0fcc3d71c75 91
 suite/03f-Rhythm-Forward.musicxml e178c5e40d312d30 21
 suite/11a-TimeSignatures.musicxml b1896f0d86e0285d 71
 suite/11b-TimeSignatures-NoTime.musicxml 1f7395ec12a4b692 37
@@ -94,7 +94,7 @@ suite/32e-Fermatas.musicxml aecee8f2f4c822bd 38
 suite/33a-Spanners.musicxml f50f6739f8607016 232
 suite/33b-Spanners-Tie.musicxml 270545dee1a45ff3 15
 suite/33c-Spanners-Slurs.musicxml 16aaf87c48d888e6 45
-suite/33d-Spanners-OctaveShifts.musicxml 88b47d65189b57d6 53
+suite/33d-Spanners-OctaveShifts.musicxml fae00ad9be30b68c 53
 suite/33e-Spanners-OctaveShifts-InvalidSize.musicxml 13386c36279433e7 32
 suite/33f-Trill-EndingOnGraceNote.musicxml 81ecb82e1809c477 50
 suite/33g-Slur-ChordedNotes.musicxml 972b9d45617a18b1 25
@@ -169,7 +169,7 @@ suite/61d-Lyrics-Melisma.musicxml 242fbca2e964169e 39
 suite/61e-Lyrics-Chords.musicxml 410ee9c9affc1df8 28
 suite/61f-Lyrics-GracedNotes.musicxml b94a9a2a3b1ebf30 53
 suite/61g-Lyrics-NameNumber.musicxml 06d1dd73d3ea4015 35
-suite/61h-Lyrics-BeamsMelismata.musicxml c1fb80b433634a57 114
+suite/61h-Lyrics-BeamsMelismata.musicxml 7e0477088af7486b 114
 suite/61i-Lyrics-Chords.musicxml 4ade91e4f49305b1 17
 suite/61j-Lyrics-Elisions.musicxml 919b0846de9bcb1a 22
 suite/61k-Lyrics-SpannersExtenders.musicxml 4180b187221eabc1 44
@@ -190,5 +190,5 @@ suite/74b-FiguredBass.invalid.musicxml 4a8bbccb5bd4dfa8 27
 suite/75a-AccordionRegistrations.musicxml 59d39dd645605562 78
 suite/75b-Accordion.invalid.musicxml 46cfccdd1b3d0682 27
 suite/99a-Sibelius5-IgnoreBeaming.musicxml dffefce5943a1b28 51
-suite/99b-Lyrics-BeamsMelismata-IgnoreBeams.musicxml c1fb80b433634a57 114
+suite/99b-Lyrics-BeamsMelismata-IgnoreBeams.musicxml 7e0477088af7486b 114
 suite/99c-Wavy-Lines-No-Numbers.musicxml 5016f248bc3091ec 29

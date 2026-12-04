@@ -2014,6 +2014,14 @@ func joinableBeamUnit(a, b []*placed, unitOf func(*placed) int) bool {
 	// All of one value. An uneven beat joined to its neighbour reads as a
 	// bar in some other metre.
 	v, d := a[0].value, a[0].dots
+	// And that value an eighth. Four eighths under one beam is the half bar
+	// the books ask for; eight sixteenths or sixteen thirty-seconds under
+	// one is a run nobody can count, and those are beamed a beat at a time
+	// however even they are. They were joined like the eighths, because
+	// "all of one value" was the whole of the test.
+	if v != model.Eighth {
+		return false
+	}
 	for _, p := range append(append([]*placed{}, a...), b...) {
 		if p.value != v || p.dots != d {
 			return false
@@ -2972,12 +2980,19 @@ func (e *engraver) drawBeamGroup(g []*placed) {
 		// a bar of the Altes came out slanting 3.8 staff spaces, where the
 		// books say half a space to two and very seldom more. See
 		// beamSlantFor, which is the table they give.
-		if most := e.beamSlantFor(g, up); math.Abs(y1-y0) > most {
+		if most := e.beamSlantFor(g, up) * e.opt.Spacings.BeamSlant; math.Abs(y1-y0) > most {
 			if y1 > y0 {
 				y1 = y0 + most
 			} else {
 				y1 = y0 - most
 			}
+		}
+		// And level where the notes do not go one way. A beam shows where
+		// a figure is heading, and a figure that turns back on itself is
+		// heading nowhere: slanted from its first note to its last, the
+		// beam over C c C c climbs as though the figure did.
+		if !crossed && beamTurnsBack(g, up) {
+			y1 = y0
 		}
 	}
 	beamY := func(x float64) float64 {
@@ -3148,6 +3163,68 @@ func (e *engraver) drawBeamGroup(g []*placed) {
  * level is left alone; one that was about to fall four staff spaces is held
  * to what its interval allows.
  */
+
+// beamTurnsBack says whether a group is one a beam lies level over: a
+// figure whose inner notes do not lie along the way from its first note to
+// its last.
+//
+// Three cases, which are the ones the handbooks draw and the test LilyPond
+// applies: notes inside the group lie outside its two ends on both sides;
+// every inner note is nearer the beam than both ends; or the figure steps
+// against its own direction at a note that is as near the beam as the
+// nearer end — which is the alternating figure, C c C c, where the first
+// and last notes differ and the figure still goes nowhere.
+//
+// By the note at the beam's side of each chord, as the slant is.
+func beamTurnsBack(g []*placed, up bool) bool {
+	if len(g) < 3 {
+		return false
+	}
+	dir := 1
+	if !up {
+		dir = -1
+	}
+	at := make([]int, len(g))
+	for i, p := range g {
+		if up {
+			at[i] = p.hi
+		} else {
+			at[i] = p.lo
+		}
+	}
+	first, last := at[0], at[len(at)-1]
+	lo, hi := min(first, last), max(first, last)
+	above, below := false, false
+	for _, v := range at[1 : len(at)-1] {
+		above = above || v > hi
+		below = below || v < lo
+	}
+	if above && below {
+		return true
+	}
+	sign := func(n int) int {
+		switch {
+		case n > 0:
+			return 1
+		case n < 0:
+			return -1
+		}
+		return 0
+	}
+	nearest := max(dir*first, dir*last)
+	way := sign(last - first)
+	for i := 2; i+1 < len(at); i++ {
+		if sign(at[i]-at[i-1]) != way && (dir*at[i] >= nearest || dir*at[i-1] >= nearest) {
+			return true
+		}
+	}
+	for _, v := range at[1 : len(at)-1] {
+		if dir*v <= nearest {
+			return false
+		}
+	}
+	return true
+}
 
 // beamSlantFor is the most a beam may fall across this group, in staff
 // spaces.

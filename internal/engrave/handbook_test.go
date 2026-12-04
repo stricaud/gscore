@@ -325,8 +325,16 @@ func TestBeamsFollowTheMetricalUnit(t *testing.T) {
 		t.Errorf("eight eighths in 4/4 came out as %v, want two units of four: "+
 			"beats two and three must never be beamed together", got)
 	}
-	if got := sizes(four, sixteenth, 16); !same(got, 8, 8) {
-		t.Errorf("sixteen sixteenths in 4/4 came out as %v, want 8 and 8", got)
+	// The unit is for eighths. Anything shorter is beamed a beat at a time:
+	// eight sixteenths under one pair of beams is a run nobody can count,
+	// and it is what was drawn here until the same bar was set beside
+	// LilyPond's, which beams them in fours as every printed edition does.
+	if got := sizes(four, sixteenth, 16); !same(got, 4, 4, 4, 4) {
+		t.Errorf("sixteen sixteenths in 4/4 came out as %v, want a beat to a beam", got)
+	}
+	thirtySecond := model.Duration{Num: 1, Den: 32}
+	if got := sizes(four, thirtySecond, 32); !same(got, 8, 8, 8, 8) {
+		t.Errorf("thirty-two thirty-seconds in 4/4 came out as %v, want a beat to a beam", got)
 	}
 
 	two := model.TimeSignature{Beats: 2, BeatValue: 4}

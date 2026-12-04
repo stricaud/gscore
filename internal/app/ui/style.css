@@ -2746,6 +2746,25 @@ dialog.wide { max-width: 640px; }
    window is a page of six rows rather than a scroll of thirty-four. The
    page behind it is redrawn as each number is changed, which is why the
    window stays narrow enough to leave music visible. */
+/* The profile, in a line over the measurements it sets. */
+#engraving-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+#engraving-profile label { font-weight: 600; }
+#engraving-profile select {
+  font: inherit;
+  min-width: 14em;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: #111;
+}
+#engraving-profile-note { margin: 4px 0 0; min-height: 1.2em; }
 #engraving-body {
   display: grid;
   grid-template-columns: 11em 1fr;

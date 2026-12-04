@@ -4570,14 +4570,17 @@ function remember(key, value) {
 // A piano's staves carry whatever the file they came from called them —
 // "Piano" over "Voice P1", read from MusicXML — and neither name says which
 // is which. The brace does: the upper staff of the pair is the right hand.
+//
+// Only where the brace carries the instrument's name. Two staves under a
+// brace with none are named by themselves, and are usually named for what
+// they are already: "right" over "left" came out as "right right hand".
 function staffTitle(info, idx) {
   const parts = info?.parts || [];
   const own = parts[idx]?.name || t("Staff {n}").replace("{n}", idx + 1);
   const pair = (info?.groups || []).find((g) =>
     g.symbol === "brace" && g.last === g.first + 1 && idx >= g.first && idx <= g.last);
-  if (!pair) return own;
-  const whose = pair.name || parts[pair.first]?.name || "";
-  if (!whose) return own;
+  if (!pair || !pair.name) return own;
+  const whose = pair.name;
   return (idx === pair.first ? t("{name} right hand") : t("{name} left hand"))
     .replace("{name}", whose);
 }
@@ -12580,12 +12583,55 @@ async function engravingDialog() {
       : `Engraving — ${whose} is on the house style`);
   };
 
+  // The profile this score follows, as it was when the window opened, for
+  // Cancel to put back; undefined until the window has been filled in.
+  let openedProfile;
+
+  // profiles fills in the line about them: which there are, which this
+  // score asks for and which it is in fact on.
+  const profiles = (d) => {
+    const pick = $("#engraving-profile-pick");
+    if (!pick) return;
+    if (openedProfile === undefined) openedProfile = d.profile || "";
+    const def = d.default || "";
+    pick.textContent = "";
+    const add = (value, label) => {
+      const o = document.createElement("option");
+      o.value = value;
+      o.textContent = label;
+      pick.append(o);
+    };
+    // Whatever the default is, by name, so that "the default" is not a
+    // word for something the reader has to go and look up.
+    add("", t("The default — {name}").replace("{name}", def || t("Gscore's own style")));
+    add("@house", t("Gscore's own style"));
+    for (const name of d.profiles || []) add(name, name);
+    // A profile the score names and this machine does not keep is still
+    // what the score says, and is shown as that.
+    const asks = d.profile || "";
+    if (asks && asks !== "@house" && !(d.profiles || []).includes(asks)) {
+      add(asks, t("{name} — not kept on this computer").replace("{name}", asks));
+    }
+    pick.value = asks;
+    const named = asks && asks !== "@house" && !d.missing;
+    $("#engraving-profile-default").disabled = !named || asks === def;
+    $("#engraving-profile-delete").disabled = !named;
+    const own = (d.knobs || []).filter((k) => k.set).length;
+    const note = $("#engraving-profile-note");
+    note.textContent = d.missing
+      ? t("This score asks for a profile that is not kept on this computer, and is engraved by the default until it is.")
+      : own
+        ? t("The fields marked as set are this score's own, over its profile, and are saved in its file. Save as a profile to keep them for other scores.")
+        : t("Nothing here is this score's own: it is engraved by its profile.");
+  };
+
   const show = (d) => {
     latest = d.knobs || [];
     // Only the first time the window is filled in, so that resetting
     // everything inside it is itself something Cancel can take back.
     if (!opened) opened = snapshot(latest);
     draw(latest);
+    profiles(d);
     said(d);
   };
 
@@ -12613,6 +12659,7 @@ async function engravingDialog() {
     for (const b of cats.querySelectorAll("button")) {
       b.classList.toggle("has-set", !!under[b.dataset.group]);
     }
+    profiles(d);
     said(d);
   };
 
@@ -12663,7 +12710,13 @@ async function engravingDialog() {
       p.set(k.name, was === null ? "" : String(was));
     }
     const changed = [...p.keys()].length;
-    if (!changed) return;
+    // And the profile it followed. Profiles kept or deleted in here are
+    // the person's and stay as they are; which one this score follows is
+    // the score's, and goes back.
+    const now = $("#engraving-profile-pick")?.value ?? openedProfile;
+    const moved = openedProfile !== undefined && now !== openedProfile;
+    if (moved) p.set("profile", openedProfile);
+    if (!changed && !moved) return;
     const res = await fetch("/api/engraving?" + p.toString(),
       { method: "POST" });
     if (!res.ok) {
@@ -12695,6 +12748,64 @@ async function engravingDialog() {
     }
     await load("?reset");
     await refreshScore();
+  };
+
+  // The profile. Choosing one changes what this score follows; the three
+  // buttons keep, promote and forget profiles, which are the person's and
+  // are kept with their settings.
+  const profile = async (address, failed) => {
+    await sending.catch(() => {});
+    const res = await fetch(address, { method: "POST" });
+    if (!res.ok) {
+      status(failed + ": " + (await res.text()).trim());
+      await load();
+      return false;
+    }
+    show(await res.json());
+    await refreshScore();
+    return true;
+  };
+  $("#engraving-profile-pick").onchange = (ev) =>
+    void profile("/api/engraving?profile=" + encodeURIComponent(ev.target.value),
+      "Could not change the profile");
+  $("#engraving-profile-save").onclick = async () => {
+    const pick = $("#engraving-profile-pick");
+    const on = pick.value && pick.value !== "@house" ? pick.value : "";
+    const name = await ask({
+      title: "Save as a profile", label: "Called", value: on,
+      note: "What this score is engraved by now is kept under this name, " +
+        "for any score to follow. An existing name is replaced.",
+    });
+    if (name === null || !name.trim()) return;
+    if (await profile("/api/engravingprofile?save=" + encodeURIComponent(name.trim()),
+      "Could not save the profile")) {
+      // Kept, and so no longer something Cancel should take back: what was
+      // this score's own is the profile's now.
+      opened = snapshot(latest);
+      openedProfile = name.trim();
+      status("Engraving — saved as the profile " + name.trim());
+    }
+  };
+  $("#engraving-profile-default").onclick = async () => {
+    const name = $("#engraving-profile-pick").value;
+    if (await profile("/api/engravingprofile?default=" + encodeURIComponent(name),
+      "Could not make it the default")) {
+      status("Engraving — " + name + " is the default now, for every score that names no other");
+    }
+  };
+  $("#engraving-profile-delete").onclick = async () => {
+    const name = $("#engraving-profile-pick").value;
+    const sure = await confirmThat({
+      title: "Delete the profile " + name + "?",
+      note: "Scores that follow it are engraved by the default from then on. " +
+        "Cancel in the Engraving window does not bring a deleted profile back.",
+      ok: "Delete it",
+    });
+    if (!sure) return;
+    if (await profile("/api/engravingprofile?delete=" + encodeURIComponent(name),
+      "Could not delete the profile")) {
+      status("Engraving — the profile " + name + " is deleted");
+    }
   };
 
   // Esc is Cancel rather than Done. A window with a Cancel button in it

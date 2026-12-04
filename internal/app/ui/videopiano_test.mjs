@@ -138,9 +138,11 @@ test("a piano's two staves are its right hand and its left, whatever the file ca
   assert.equal(staffTitle(band, 0), "Flute");
   assert.equal(staffTitle(band, 2), "Trumpet");
   assert.equal(staffTitle(band, 6), "Staff 7");
-  // A brace with no name of its own takes the upper staff's.
-  const unnamed = { parts: [{ name: "Harp" }, { name: "P2" }], groups: [{ first: 0, last: 1, symbol: "brace" }] };
-  assert.equal(staffTitle(unnamed, 1), "Harp left hand");
+  // Under a brace with no name of its own the staves go by theirs, which
+  // is usually what they are already: "right" must not be "right right hand".
+  const unnamed = { parts: [{ name: "right" }, { name: "left" }], groups: [{ first: 0, last: 1, symbol: "brace" }] };
+  assert.equal(staffTitle(unnamed, 0), "right");
+  assert.equal(staffTitle(unnamed, 1), "left");
   // Three staves under one brace are not two hands, and a bracket is a
   // section of the band and not an instrument.
   const organ = { parts: [{ name: "Great" }, { name: "Swell" }, { name: "Pedal" }],

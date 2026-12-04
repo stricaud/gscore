@@ -1261,6 +1261,33 @@ paths:
                         value: { type: number }
                         default: { type: number }
                         set: { type: boolean }
+                        house:
+                          type: number
+                          description: >-
+                            What gscore's own style says, where `default` is
+                            something else because the profile the score
+                            follows has an answer for this one.
+                  profiles:
+                    type: array
+                    items: { type: string }
+                    description: The engraving profiles kept on this machine.
+                  profile:
+                    type: string
+                    description: >-
+                      The profile this score asks for: a name, `@house` for
+                      gscore's own style and nothing else, or empty for
+                      whichever is the default.
+                  default:
+                    type: string
+                    description: The default profile, empty for gscore's own style.
+                  using:
+                    type: string
+                    description: The profile in fact in use, empty for gscore's own style.
+                  missing:
+                    type: boolean
+                    description: >-
+                      The score asks for a profile that is not kept on this
+                      machine, and is engraved by the default instead.
     post:
       tags: [write]
       summary: Change what this score is engraved by
@@ -1280,6 +1307,15 @@ paths:
           in: query
           description: Put every measurement back to the house style.
           schema: { type: string }
+        - name: profile
+          in: query
+          description: >-
+            The engraving profile this score follows from here on: the name
+            of one that is kept, `@house` for gscore's own style and nothing
+            else, or empty for whichever is the default. Saved in the score's
+            file as a name; the measurements stay with the person who keeps
+            the profile.
+          schema: { type: string }
       responses:
         "200":
           description: Every measurement, as it now stands.
@@ -1289,6 +1325,49 @@ paths:
                 type: object
                 properties:
                   knobs: { type: array, items: { type: object } }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/engravingprofile:
+    post:
+      tags: [write]
+      summary: Keep, promote or forget an engraving profile
+      description: >
+        A profile is a set of engraving measurements with a name, kept with
+        the settings of whoever made it and followed by any score that says
+        so. It stands between gscore's own style and what one score sets for
+        itself: gscore's own, then the profile, then the score's own, then a
+        part's own.
+
+
+        One of `save`, `default` or `delete`. The answer is what
+        GET /api/engraving answers, as it now stands.
+      parameters:
+        - name: save
+          in: query
+          description: >-
+            Keep what this score is engraved by now under this name,
+            replacing a profile already called that. The score follows the
+            profile from here on and no longer carries those measurements
+            itself.
+          schema: { type: string }
+        - name: default
+          in: query
+          description: >-
+            The profile every score follows that names no other. Empty for
+            gscore's own style.
+          schema: { type: string }
+        - name: delete
+          in: query
+          description: >-
+            Forget a profile. Scores that name it are engraved by the default
+            until one of that name is kept again.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Every measurement and the profiles, as they now stand.
+          content:
+            application/json:
+              schema: { type: object }
         "400": { $ref: "#/components/responses/Error" }
 
   /api/numbering:

@@ -1901,10 +1901,22 @@
   <p class="small" id="engraving-whose">What this score is engraved by, in
      staff spaces. The picture beside each one shows the distance it sets,
      in red. Every change shows on the page at once and belongs to this
-     score, saved with it; empty a field to go back to the house style for
-     that one. The numbers beside each are what most scores use, not a
+     score, saved with it; empty a field to go back to what its profile
+     says for that one. The numbers beside each are what most scores use, not a
      limit: set what you like. Cancel puts everything back the way it was
      when this window opened.</p>
+  <!-- The profile this score is engraved by: a set of measurements kept
+       on this machine under a name, for every score to follow that says
+       so, with one of them the default. What is typed below is this
+       score's own, over its profile, until it is saved as one. -->
+  <div id="engraving-profile">
+    <label for="engraving-profile-pick">Profile</label>
+    <select id="engraving-profile-pick"></select>
+    <button id="engraving-profile-save" type="button">Save as a profile…</button>
+    <button id="engraving-profile-default" type="button">Make it the default</button>
+    <button id="engraving-profile-delete" type="button">Delete it</button>
+  </div>
+  <p class="small" id="engraving-profile-note"></p>
   <div id="engraving-body">
     <nav id="engraving-cats" aria-label="Kinds of measurement"></nav>
     <div id="engraving-rows"></div>

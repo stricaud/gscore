@@ -49,6 +49,7 @@ function el(tag) {
     listeners: {},
     textContent: "",
     appendChild(k) { this.children.push(k); return k; },
+    append(...ks) { this.children.push(...ks); },
     querySelectorAll(sel) {
       const want = sel.toUpperCase();
       return this.children.filter((c) => c.tagName === want);
@@ -89,30 +90,65 @@ const KNOBS = [
 ];
 
 // A standing-in /api/engraving: what the score has set, read and written.
-function open({ set = {}, sure = true, of = "" } = {}) {
+function open({ set = {}, sure = true, of = "", kept = {}, follows = "", byDefault = "",
+                 answer = null } = {}) {
   const score = new Map(Object.entries(set));
+  // The profiles this person keeps, which one is their default, and which
+  // this score follows: the other half of what the endpoint answers.
+  const profiles = new Map(Object.entries(kept).map(([n, v]) => [n, new Map(Object.entries(v))]));
+  const st = { follows, byDefault };
+  const using = () => (st.follows === "@house" ? ""
+    : profiles.has(st.follows) ? st.follows
+      : profiles.has(st.byDefault) ? st.byDefault : "");
   const posts = [];
   const drawn = [];
   const said = [];
   const asked = [];
 
-  const reply = () => ({
-    of,
-    knobs: KNOBS.map((k) => ({
-      ...k,
-      value: score.has(k.name) ? score.get(k.name) : k.default,
-      set: score.has(k.name),
-    })),
-  });
+  const reply = () => {
+    const from = profiles.get(using()) || new Map();
+    return {
+      of,
+      profiles: [...profiles.keys()].sort(),
+      profile: st.follows,
+      default: profiles.has(st.byDefault) ? st.byDefault : "",
+      using: using(),
+      missing: !!st.follows && st.follows !== "@house" && !profiles.has(st.follows),
+      knobs: KNOBS.map((k) => {
+        const inherited = from.has(k.name) ? from.get(k.name) : k.default;
+        return {
+          ...k,
+          house: k.default,
+          default: inherited,
+          value: score.has(k.name) ? score.get(k.name) : inherited,
+          set: score.has(k.name),
+        };
+      }),
+    };
+  };
 
   const fetch = async (url, opts) => {
     const q = new URL(url, "http://gscore.test").searchParams;
     if (!opts || opts.method !== "POST") return { ok: true, json: async () => reply() };
     posts.push(Object.fromEntries(q));
+    if (url.startsWith("/api/engravingprofile")) {
+      if (q.has("save")) {
+        // What the score is engraved by now, kept; the score follows it
+        // and carries none of it.
+        const now = new Map(profiles.get(using()) || []);
+        for (const [n, v] of score) now.set(n, v);
+        profiles.set(q.get("save"), now);
+        st.follows = q.get("save");
+        score.clear();
+      } else if (q.has("default")) st.byDefault = q.get("default");
+      else if (q.has("delete")) profiles.delete(q.get("delete"));
+      return { ok: true, json: async () => reply() };
+    }
     if (q.has("reset")) score.clear();
     else {
       for (const [name, raw] of q) {
-        if (raw === "") score.delete(name);
+        if (name === "profile") st.follows = raw;
+        else if (raw === "") score.delete(name);
         else score.set(name, Number(raw));
       }
     }
@@ -127,6 +163,11 @@ function open({ set = {}, sure = true, of = "" } = {}) {
     "#engraving-reset": el("button"),
     "#engraving-cancel": el("button"),
     "#engraving-done": el("button"),
+    "#engraving-profile-pick": el("select"),
+    "#engraving-profile-save": el("button"),
+    "#engraving-profile-default": el("button"),
+    "#engraving-profile-delete": el("button"),
+    "#engraving-profile-note": el("p"),
   };
   const dlg = ids["#engraving"];
   dlg.shown = false;
@@ -142,6 +183,7 @@ function open({ set = {}, sure = true, of = "" } = {}) {
     fetch,
     refreshScore: async () => { drawn.push(true); },
     confirmThat: async (q) => { asked.push(q); return sure; },
+    ask: async (q) => { asked.push(q); return answer; },
     knobPicture: () => "",
     KNOB_PICTURES: {},
   };
@@ -150,7 +192,7 @@ function open({ set = {}, sure = true, of = "" } = {}) {
   const names = Object.keys(scope);
   const api = new Function(...names, body)(...names.map((n) => scope[n]));
 
-  return { api, ids, dlg, score, posts, drawn, said, asked };
+  return { api, ids, dlg, score, posts, drawn, said, asked, profiles, st };
 }
 
 // Everything the window does is behind a resolved promise, so one turn of
@@ -417,4 +459,106 @@ test("resetting everything is itself something cancel takes back", async () => {
   await settle();
   assert.deepEqual([...w.score.entries()].sort(),
     [["beamThickness", 0.55], ["noteBase", 6]]);
+});
+
+/* ---------- profiles ---------- */
+
+// What the list offers: the default by its name, gscore's own style, and
+// every profile kept.
+const offered = (w) => w.ids["#engraving-profile-pick"].children.map((o) => [o.value, o.textContent]);
+
+test("the window says which profile the score follows, and which there are", async () => {
+  const w = open({ kept: { "Band parts": { staffGap: 9 }, Hymns: {} }, byDefault: "Hymns" });
+  await w.api.engravingDialog();
+  await settle();
+  assert.deepEqual(offered(w), [
+    ["", "The default — Hymns"], ["@house", "Gscore's own style"],
+    ["Band parts", "Band parts"], ["Hymns", "Hymns"],
+  ]);
+  assert.equal(w.ids["#engraving-profile-pick"].value, "");
+  // Following the default by saying nothing, there is no profile here to
+  // promote or to delete.
+  assert.equal(w.ids["#engraving-profile-default"].disabled, true);
+  assert.equal(w.ids["#engraving-profile-delete"].disabled, true);
+});
+
+test("with no profile kept the default is gscore's own style, by name", async () => {
+  const w = open();
+  await w.api.engravingDialog();
+  await settle();
+  assert.deepEqual(offered(w), [
+    ["", "The default — Gscore's own style"], ["@house", "Gscore's own style"],
+  ]);
+});
+
+test("choosing a profile is the score's, and cancel puts it back", async () => {
+  const w = open({ kept: { "Band parts": { staffGap: 9 } } });
+  await w.api.engravingDialog();
+  await settle();
+
+  const pick = w.ids["#engraving-profile-pick"];
+  pick.value = "Band parts";
+  pick.onchange({ target: pick });
+  await settle();
+  assert.equal(w.st.follows, "Band parts");
+  assert.ok(w.drawn.length > 0, "the page was not drawn again in the profile");
+  assert.equal(w.ids["#engraving-profile-default"].disabled, false);
+
+  w.ids["#engraving-cancel"].onclick();
+  await settle();
+  assert.equal(w.st.follows, "", "cancel left the score following the profile");
+});
+
+test("saving as a profile keeps what the score had, and that is not undone by cancel", async () => {
+  const w = open({ set: { noteBase: 6 }, answer: "  Mine " });
+  await w.api.engravingDialog();
+  await settle();
+
+  await w.ids["#engraving-profile-save"].onclick();
+  await settle();
+  assert.match(w.asked[0].title, /Save as a profile/);
+  assert.deepEqual([...w.profiles.get("Mine")], [["noteBase", 6]]);
+  assert.equal(w.st.follows, "Mine");
+  assert.deepEqual([...w.score], [], "the score still carries what the profile now holds");
+
+  // Cancel does not hand the number back to the score, nor leave the
+  // profile: what was saved was meant.
+  w.ids["#engraving-cancel"].onclick();
+  await settle();
+  assert.equal(w.st.follows, "Mine");
+  assert.deepEqual([...w.score], []);
+});
+
+test("a name not given saves nothing", async () => {
+  const w = open({ set: { noteBase: 6 }, answer: null });
+  await w.api.engravingDialog();
+  await settle();
+  await w.ids["#engraving-profile-save"].onclick();
+  await settle();
+  assert.equal(w.profiles.size, 0);
+  assert.equal(w.posts.filter((p) => "save" in p).length, 0);
+});
+
+test("a profile is made the default, and deleted only when sure", async () => {
+  const w = open({ kept: { Mine: { noteBase: 6 } }, follows: "Mine", sure: false });
+  await w.api.engravingDialog();
+  await settle();
+
+  await w.ids["#engraving-profile-default"].onclick();
+  await settle();
+  assert.equal(w.st.byDefault, "Mine");
+
+  await w.ids["#engraving-profile-delete"].onclick();
+  await settle();
+  assert.ok(w.profiles.has("Mine"), "deleted without being sure");
+  assert.match(w.asked[0].title, /Delete the profile Mine/);
+});
+
+test("a profile the score names and this computer does not keep is said", async () => {
+  const w = open({ follows: "Somebody else's" });
+  await w.api.engravingDialog();
+  await settle();
+  assert.equal(w.ids["#engraving-profile-pick"].value, "Somebody else's");
+  assert.match(w.ids["#engraving-profile-note"].textContent, /not kept on this computer/);
+  assert.ok(offered(w).some(([v, label]) => v === "Somebody else's" && /not kept/.test(label)));
 });

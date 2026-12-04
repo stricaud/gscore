@@ -520,6 +520,21 @@ distance it sets. Every change redraws the page at once. If you have opinions
 about engraving, this is where they go; if you do not, the defaults are
 Bravura's own and you can leave it alone for ever.
 
+What you set there is the score's own and is saved in its file. To use the
+same measurements in other scores, **Save as a profile…** keeps them under a
+name, on your machine: the score then follows the profile, and so does any
+other score you choose it for in the **Profile** list. **Make it the default**
+has every score follow it that names no other — new ones included — and a
+score that should not can be set to *Gscore's own style*. A score's own
+measurements still go over its profile, field by field. Only the profile's
+name travels in the file: opened where that profile is not kept, the score is
+engraved by the default there, and the window says so.
+
+Slurs and ties have a page of their own: how heavy each is at its middle and
+at its tips, how high it may rise and how quickly, how level the middle of a
+long slur runs, how far a tie stands off its note and the least length it is
+given.
+
 <span class="menu-path">Score → Lines of music…</span> says where a line of
 music ends, overruling the engraver's fitting — and pins those bars so they
 stop moving about.

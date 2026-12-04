@@ -134,7 +134,8 @@ func (e *writer) run() {
 
 func (e *writer) header() {
 	id := e.s.Identity
-	if id.Title == "" && id.Composer == "" && id.Subtitle == "" {
+	if id.Title == "" && id.Composer == "" && id.Subtitle == "" &&
+		id.Arranger == "" && id.Lyricist == "" && id.Copyright == "" {
 		return
 	}
 	e.line(`\header {`)
@@ -146,6 +147,12 @@ func (e *writer) header() {
 	}
 	if id.Composer != "" {
 		e.line("  composer = %s", quote(id.Composer))
+	}
+	if id.Arranger != "" {
+		e.line("  arranger = %s", quote(id.Arranger))
+	}
+	if id.Lyricist != "" {
+		e.line("  poet = %s", quote(id.Lyricist))
 	}
 	if id.Copyright != "" {
 		e.line("  copyright = %s", quote(id.Copyright))
@@ -185,7 +192,7 @@ func (e *writer) part(i int, p *model.Part) {
 
 // music writes the bars of one staff.
 func (e *writer) music(p *model.Part) {
-	st := &state{part: p, key: p.KeyAt(0), time: p.TimeAt(0)}
+	st := &state{part: p, key: p.KeyAt(0), time: p.TimeAt(0), clef: p.Clef}
 	st.length = st.time.BarDuration()
 
 	e.line("  \\clef %s", clefName(p.Clef))
@@ -230,6 +237,18 @@ func (e *writer) measure(st *state, p *model.Part, m *model.Measure, mi int) {
 	if m.Time != nil && *m.Time != st.time {
 		st.time = *m.Time
 		pre = append(pre, fmt.Sprintf("\\time %d/%d", st.time.Beats, st.time.BeatValue))
+	}
+	// The clef this bar opens in, where it is not the one the staff was
+	// being read in. A staff is not one clef — a hand drops into the bass
+	// for a phrase and comes back — and a file that wrote only the first
+	// had every note of those passages on the wrong lines.
+	if m.Clef != nil && *m.Clef != st.clef {
+		st.clef = *m.Clef
+		pre = append(pre, "\\clef "+clefName(st.clef))
+	}
+	// A line of music that starts here because somebody said so.
+	if m.SystemBreak && mi > 0 {
+		pre = append(pre, "\\break")
 	}
 	if m.Tempo != nil && m.Tempo.BPM > 0 {
 		pre = append(pre, fmt.Sprintf("\\tempo %s = %d",
@@ -320,6 +339,16 @@ type state struct {
 	// endVolta says the bracket ended with the bar just written and is to
 	// be cleared at the head of the next one.
 	endVolta bool
+	// clef is the clef the staff is being read in as the file stands, so
+	// that a change is written where it is one and nowhere else.
+	clef model.Clef
+	// pedal says the sustaining pedal is down: one that is lifted without
+	// having been pressed is not written, as a slur that ends without
+	// having begun is not.
+	pedal bool
+	// beamOpens and beamCloses say the note being written is the first or
+	// the last of a group somebody beamed by hand. See manualBeams.
+	beamOpens, beamCloses bool
 	// open is what has been begun and not ended, in each of the voices
 	// LilyPond keeps apart, and cur is the voice being written. last says
 	// the note being written is the last that voice will hold before it
@@ -458,10 +487,12 @@ func (e *writer) voice(st *state, p *model.Part, v *model.Voice, mi int, ends bo
 	if ends {
 		final = lastNote(v)
 	}
+	opens, closes := manualBeams(v)
 	for i := 0; i < len(v.Elements); i++ {
 		el := v.Elements[i]
 		mk := marksOf(el)
 		st.last = i == final
+		st.beamOpens, st.beamCloses = opens[i], closes[i]
 
 		// A tuplet is a group in LilyPond, not a mark on each note, so it
 		// is opened at the first note that carries it and closed after the
@@ -506,7 +537,68 @@ func (e *writer) voice(st *state, p *model.Part, v *model.Voice, mi int, ends bo
 		}
 	}
 	st.last = false
+	st.beamOpens, st.beamCloses = false, false
 	return strings.Join(out, " ")
+}
+
+// manualBeams finds the groups somebody beamed by hand in one voice of a
+// bar, and says which notes open one and which close one.
+//
+// Left to itself LilyPond beams by the metre, which is right for a note
+// that says nothing and wrong for one that does: four eighths joined
+// across the middle of a bar, a sixteenth kept apart from its neighbours.
+// A group is the notes from one that starts a beam, or carries one on with
+// none open, to the one that stops it or the last that carries it on. Only
+// what can be beamed is: a run of notes shorter than a quarter with nothing
+// between them, two of them at least. Anything else the marks say — a beam
+// over a rest, one that runs on into the next bar — is left to the metre,
+// because half a beam is a file LilyPond stops at.
+func manualBeams(v *model.Voice) (opens, closes map[int]bool) {
+	opens, closes = map[int]bool{}, map[int]bool{}
+	quarter := model.Duration{Num: 1, Den: 4}
+	beamable := func(el model.Element) bool {
+		switch el.(type) {
+		case *model.Note, *model.Chord:
+		default:
+			return false
+		}
+		if el.Duration().Cmp(quarter) >= 0 {
+			return false
+		}
+		mk := marksOf(el)
+		return mk != nil && !mk.Tremolo.Paired()
+	}
+	start := -1
+	end := func(last int) {
+		if start >= 0 && last > start {
+			opens[start], closes[last] = true, true
+		}
+		start = -1
+	}
+	for i, el := range v.Elements {
+		if !beamable(el) {
+			end(i - 1)
+			continue
+		}
+		switch marksOf(el).Beam {
+		case model.BeamStart:
+			end(i - 1)
+			start = i
+		case model.BeamContinue:
+			if start < 0 {
+				start = i
+			}
+		case model.BeamStop:
+			if start < 0 {
+				continue
+			}
+			end(i)
+		default:
+			end(i - 1)
+		}
+	}
+	end(len(v.Elements) - 1)
+	return opens, closes
 }
 
 // tremoloPair writes two notes alternating: \repeat tremolo n { a b }.
@@ -544,6 +636,19 @@ func (e *writer) element(st *state, p *model.Part, el model.Element, mi int) str
 	if mk != nil && mk.Octave != nil && mk.Octave.Start && mk.Octave.Amount != 0 {
 		b.WriteString(fmt.Sprintf("\\ottava #%d ", mk.Octave.Amount))
 	}
+	// A clef or a key that changes at this note, in the middle of its bar.
+	if mk != nil && mk.Clef != nil && *mk.Clef != st.clef {
+		st.clef = *mk.Clef
+		b.WriteString("\\clef " + clefName(st.clef) + " ")
+	}
+	if mk != nil && mk.Key != nil && *mk.Key != st.key {
+		st.key = *mk.Key
+		b.WriteString(keyCommand(st.key) + " ")
+	}
+	// A rolled chord that rolls downwards says so before it is written.
+	if mk != nil && mk.Arpeggio != nil && mk.Arpeggio.Down {
+		b.WriteString("\\arpeggioArrowDown ")
+	}
 
 	b.WriteString(e.pitchOf(st, p, el))
 	// Inside a tuplet a note is written as the value it stands in for, not
@@ -559,8 +664,20 @@ func (e *writer) element(st *state, p *model.Part, el model.Element, mi int) str
 	if mk != nil {
 		b.WriteString(e.after(st, el, mk))
 	}
+	if mk != nil && mk.Arpeggio != nil && mk.Arpeggio.Down {
+		b.WriteString(" \\arpeggioNormal")
+	}
 	if mk != nil && mk.Octave != nil && mk.Octave.Stop {
 		b.WriteString(" \\ottava #0")
+	}
+	// A breath is taken after the note it is written on.
+	if mk != nil {
+		switch mk.Break {
+		case model.BreathComma, model.BreathTick:
+			b.WriteString(" \\breathe")
+		case model.Caesura, model.CaesuraCurved:
+			b.WriteString(" \\caesura")
+		}
 	}
 	return b.String()
 }
@@ -604,8 +721,51 @@ func (e *writer) after(st *state, el model.Element, m *model.Marks) string {
 	if m.TieStart {
 		b.WriteString("~")
 	}
+	// A beam written by hand: opened on its first note and closed on its
+	// last. And a note kept off every beam says so.
+	if st.beamOpens {
+		b.WriteString("[")
+	}
+	if st.beamCloses {
+		b.WriteString("]")
+	}
+	if m.Beam == model.BeamNone && el.Duration().Cmp(model.Duration{Num: 1, Den: 4}) < 0 {
+		b.WriteString("\\noBeam")
+	}
 	for _, a := range m.Articulations {
 		b.WriteString(articulation(a))
+	}
+	// A fingering for each notehead, from the bottom up. A figure is
+	// written as one; anything else — "1-2", a substitution — as the words
+	// it is.
+	for _, f := range m.Fingering {
+		f = strings.TrimSpace(f)
+		switch {
+		case f == "":
+		case len(f) == 1 && f[0] >= '0' && f[0] <= '9':
+			b.WriteString("-" + f)
+		default:
+			b.WriteString("-\\finger " + quote(f))
+		}
+	}
+	if m.Arpeggio != nil {
+		b.WriteString("\\arpeggio")
+	}
+	if m.Glissando != nil && m.Glissando.Start && !st.last {
+		b.WriteString("\\glissando")
+	}
+	// The sustaining pedal: down, up, or up and down again at a change.
+	if p := m.Pedal; p != nil && !p.Hidden {
+		switch {
+		case p.Change && st.pedal:
+			b.WriteString("\\sustainOff\\sustainOn")
+		case p.Stop && st.pedal:
+			b.WriteString("\\sustainOff")
+			st.pedal = false
+		case (p.Start || p.Change) && !st.pedal:
+			b.WriteString("\\sustainOn")
+			st.pedal = true
+		}
 	}
 	cur := st.cur
 	if cur == nil {
@@ -627,6 +787,11 @@ func (e *writer) after(st *state, el model.Element, m *model.Marks) string {
 		b.WriteString("\\startTrillSpan")
 	}
 	d := dynamic(m.Dynamic)
+	// A marking written in words of its own — "più f", "p subito" — is
+	// those words under the note, which no sign of LilyPond's says.
+	if m.DynamicText != "" && d != "" {
+		d = fmt.Sprintf(`_\markup { \italic %s }`, quote(m.DynamicText))
+	}
 	if d != "" {
 		b.WriteString(d)
 		// A dynamic is where a hairpin before it arrives.
@@ -821,12 +986,10 @@ func chordLine(p *model.Part) string {
 func (e *writer) book() {
 	e.line(`\score {`)
 	if len(e.names) == 1 {
-		e.staff(e.s.Parts[0], e.names[0], "  ")
+		e.staff(e.s.Parts[0], e.names[0], "  ", true)
 	} else {
 		e.line(`  <<`)
-		for i, p := range e.s.Parts {
-			e.staff(p, e.names[i], "    ")
-		}
+		e.staves(0, len(e.s.Parts)-1, "    ", e.s.Groups)
 		e.line(`  >>`)
 	}
 	e.line(`  \layout { }`)
@@ -834,13 +997,73 @@ func (e *writer) book() {
 	e.line(`}`)
 }
 
-func (e *writer) staff(p *model.Part, name, indent string) {
+// staves writes the staves from one to another, with the groups that join
+// them: a brace is one instrument on several staves, a bracket a family of
+// them, and LilyPond has a context for each.
+//
+// Without them a piano came out as two staves that happened to be next to
+// each other — no brace, no barlines through the gap, and its name written
+// against the upper staff alone. A group is written where it holds its
+// staves whole; one that only half overlaps another cannot be said in a
+// language of nested brackets and its staves are written plainly.
+func (e *writer) staves(from, to int, indent string, groups []model.StaffGroup) {
+	for i := from; i <= to; {
+		// The widest group that opens here and fits, which is the outer
+		// one where two are nested.
+		at := -1
+		for gi, g := range groups {
+			if g.First != i || g.Last > to || g.Last <= g.First {
+				continue
+			}
+			if at < 0 || g.Last > groups[at].Last {
+				at = gi
+			}
+		}
+		if at < 0 {
+			e.staff(e.s.Parts[i], e.names[i], indent, true)
+			i++
+			continue
+		}
+		g := groups[at]
+		rest := append(append([]model.StaffGroup{}, groups[:at]...), groups[at+1:]...)
+		kind := "StaffGroup"
+		switch {
+		case g.Symbol == model.GroupBrace:
+			kind = "PianoStaff"
+		case g.Symbol == model.GroupLine:
+			kind = `StaffGroup \with { systemStartDelimiter = #'SystemStartBar }`
+		case !g.Barlines:
+			// A bracket whose barlines stop at each staff: a choir.
+			kind = "ChoirStaff"
+		}
+		// One instrument is named once, beside its brace.
+		named := g.Symbol == model.GroupBrace && g.Name != ""
+		if named {
+			kind += fmt.Sprintf(` \with { instrumentName = %s shortInstrumentName = %s }`,
+				quote(g.Name), quote(shortName(g.Name)))
+		}
+		e.line(`%s\new %s <<`, indent, kind)
+		if named {
+			for n := g.First; n <= g.Last; n++ {
+				e.staff(e.s.Parts[n], e.names[n], indent+"  ", false)
+			}
+		} else {
+			e.staves(g.First, g.Last, indent+"  ", rest)
+		}
+		e.line(`%s>>`, indent)
+		i = g.Last + 1
+	}
+}
+
+// staff writes one staff. named says it carries its own name: the staves of
+// an instrument named beside its brace do not.
+func (e *writer) staff(p *model.Part, name, indent string, named bool) {
 	kind := "Staff"
 	if p.Tab != nil {
 		kind = "TabStaff"
 	}
 	with := ""
-	if p.Name != "" {
+	if p.Name != "" && named {
 		with = fmt.Sprintf(` \with { instrumentName = %s shortInstrumentName = %s }`,
 			quote(p.Name), quote(shortName(p.Name)))
 	}

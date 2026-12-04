@@ -708,3 +708,190 @@ func TestABarWithAnEmptyFirstVoiceKeepsItsMusic(t *testing.T) {
 	}
 	compiles(t, out)
 }
+
+/*
+ * What a score holds that the file did not say
+ *
+ * Found by going down everything a note and a bar can carry and asking, of
+ * each, where it went: a change of clef most of all, which put every note
+ * after it on the wrong lines.
+ */
+
+// A clef that changes — at the head of a bar or in the middle of one — is
+// written where it changes, and only there.
+func TestAChangeOfClefIsWritten(t *testing.T) {
+	inBass := note(model.StepC, 3, half)
+	bass, treble := model.Bass, model.Treble
+	inBass.Clef = &bass
+	s := tune(fourFour,
+		[]model.Element{note(model.StepC, 5, half), inBass},
+		[]model.Element{note(model.StepD, 3, whole)},
+		[]model.Element{note(model.StepC, 5, whole)},
+		[]model.Element{note(model.StepD, 5, whole)})
+	bars := s.Parts[0].Measures
+	bars[1].Clef = &bass // said again at the bar: no change, nothing written
+	bars[2].Clef = &treble
+
+	out := render(t, s)
+	if !strings.Contains(out, `c''2 \clef bass c2 |  % 1`) {
+		t.Errorf("the clef changed in the middle of bar one was not written there:\n%s", out)
+	}
+	if !strings.Contains(out, `\clef treble c''1 |  % 3`) {
+		t.Errorf("the clef bar three opens in was not written:\n%s", out)
+	}
+	if n := strings.Count(out, `\clef`); n != 3 {
+		t.Errorf("%d clefs written, want the staff's own and the two changes:\n%s", n, out)
+	}
+	compiles(t, out)
+}
+
+// And a key that changes at a note, in the middle of its bar.
+func TestAKeyThatChangesInsideABarIsWritten(t *testing.T) {
+	turn := note(model.StepE, 4, half)
+	turn.Key = &model.KeySignature{Fifths: 3}
+	out := render(t, tune(fourFour, []model.Element{note(model.StepC, 4, half), turn}))
+	if !strings.Contains(out, `c'2 \key a \major e'2`) {
+		t.Errorf("the key that changes at the second note was not written there:\n%s", out)
+	}
+	compiles(t, out)
+}
+
+// The staves of one instrument are joined by a brace and named once; a
+// family is bracketed; and a group that only half overlaps another, which
+// nested brackets cannot say, leaves its staves as they are.
+func TestStavesAreJoinedAsTheScoreJoinsThem(t *testing.T) {
+	s := tune(fourFour, []model.Element{note(model.StepC, 5, whole)})
+	first := s.Parts[0]
+	for _, name := range []string{"Oboe", "Right", "Left", "Soprano", "Alto"} {
+		p := *first
+		p.Name = name
+		s.Parts = append(s.Parts, &p)
+	}
+	// Flute and oboe bracketed, a piano, a choir whose barlines stop at
+	// each staff, and a group that straddles the piano and the choir.
+	s.Groups = []model.StaffGroup{
+		{First: 0, Last: 1, Symbol: model.GroupBracket, Barlines: true},
+		{First: 2, Last: 3, Symbol: model.GroupBrace, Barlines: true, Name: "Piano"},
+		{First: 4, Last: 5, Symbol: model.GroupBracket},
+		{First: 3, Last: 4, Symbol: model.GroupBracket},
+	}
+	out := render(t, s)
+	for _, want := range []string{
+		`\new StaffGroup <<`,
+		`\new PianoStaff \with { instrumentName = "Piano" shortInstrumentName = "Pia." } <<`,
+		`\new ChoirStaff <<`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the file does not say %s:\n%s", want, out)
+		}
+	}
+	// The piano is named beside its brace and not again on each staff.
+	if strings.Contains(out, `instrumentName = "Right"`) || strings.Contains(out, `instrumentName = "Left"`) {
+		t.Errorf("the piano's staves are named as well as the piano:\n%s", out)
+	}
+	if n := strings.Count(out, `\new Staff `); n != 6 {
+		t.Errorf("%d staves written, want six:\n%s", n, out)
+	}
+	if n := strings.Count(out, "Group <<") + strings.Count(out, "ChoirStaff <<") + strings.Count(out, "PianoStaff \\with"); n != 3 {
+		t.Errorf("%d groups written, want three: the straddling one cannot be said:\n%s", n, out)
+	}
+	compiles(t, out)
+}
+
+// A beam written by hand is written; one the marks only half say is left
+// to the metre.
+func TestABeamWrittenByHandIsWritten(t *testing.T) {
+	e8 := func(step model.Step, beam model.Beam) *model.Note {
+		n := note(step, 4, eighth)
+		n.Beam = beam
+		return n
+	}
+	out := render(t, tune(fourFour,
+		// Two and two where the metre would give four; then three carried
+		// on with nothing to open them, which is a group all the same; and
+		// one kept off every beam.
+		[]model.Element{
+			e8(model.StepC, model.BeamStart), e8(model.StepD, model.BeamStop),
+			e8(model.StepE, model.BeamStart), e8(model.StepF, model.BeamStop),
+			e8(model.StepG, model.BeamContinue), e8(model.StepA, model.BeamContinue),
+			e8(model.StepB, model.BeamContinue), e8(model.StepC, model.BeamNone)},
+		// What cannot be a beam: one note alone, a beam over a rest, a
+		// quarter in the middle of one.
+		[]model.Element{
+			e8(model.StepC, model.BeamStart), &model.Rest{Dur: eighth},
+			e8(model.StepD, model.BeamContinue), note(model.StepE, 4, quarter),
+			e8(model.StepF, model.BeamStop), &model.Rest{Dur: eighth}, &model.Rest{Dur: quarter}}))
+	if !strings.Contains(out, "c'8[ d'8] e'8[ f'8] g'8[ a'8 b'8] c'8\\noBeam |  % 1") {
+		t.Errorf("the beams of bar one were not written as they were made:\n%s", out)
+	}
+	two := out[strings.Index(out, "% 1"):]
+	if strings.Contains(two[:strings.Index(two, "% 2")], "[") {
+		t.Errorf("half a beam was written in bar two:\n%s", out)
+	}
+	compiles(t, out)
+}
+
+// The rest of what a note carries.
+func TestWhatElseANoteCarries(t *testing.T) {
+	rolled := &model.Chord{Dur: quarter, Notes: []*model.Note{
+		note(model.StepC, 4, quarter), note(model.StepE, 4, quarter), note(model.StepG, 4, quarter)}}
+	rolled.Arpeggio = &model.Arpeggio{}
+	rolled.Fingering = []string{"1", "3", "5"}
+	down := &model.Chord{Dur: quarter, Notes: []*model.Note{
+		note(model.StepD, 4, quarter), note(model.StepF, 4, quarter)}}
+	down.Arpeggio = &model.Arpeggio{Down: true}
+	breath := note(model.StepE, 4, quarter)
+	breath.Break = model.BreathComma
+	breath.Fingering = []string{"1-2"}
+	slide := note(model.StepG, 4, quarter)
+	slide.Glissando = &model.Glissando{Start: true}
+
+	pressed := note(model.StepC, 4, quarter)
+	pressed.Pedal = &model.PedalMark{Start: true}
+	changed := note(model.StepD, 4, quarter)
+	changed.Pedal = &model.PedalMark{Change: true}
+	lifted := note(model.StepE, 4, quarter)
+	lifted.Pedal = &model.PedalMark{Stop: true}
+	again := note(model.StepF, 4, quarter)
+	again.Pedal = &model.PedalMark{Stop: true} // lifted twice: the second is nothing
+	again.Dynamic, again.DynamicText = model.Forte, "più f"
+
+	// A glissando from the last note there is has nowhere to go.
+	nowhere := note(model.StepC, 5, whole)
+	nowhere.Glissando = &model.Glissando{Start: true}
+
+	s := tune(fourFour,
+		[]model.Element{rolled, down, breath, slide},
+		[]model.Element{pressed, changed, lifted, again},
+		[]model.Element{nowhere})
+	s.Parts[0].Measures[2].SystemBreak = true
+	s.Identity.Arranger, s.Identity.Lyricist = "Somebody", "Somebody Else"
+
+	out := render(t, s)
+	for _, want := range []string{
+		`<c' e' g'>4-1-3-5\arpeggio`,
+		`\arpeggioArrowDown <d' f'>4\arpeggio \arpeggioNormal`,
+		`e'4-\finger "1-2" \breathe`,
+		`g'4\glissando |  % 1`,
+		`c'4\sustainOn d'4\sustainOff\sustainOn e'4\sustainOff`,
+		`f'4_\markup { \italic "più f" } |  % 2`,
+		`\break c''1 |  % 3`,
+		`arranger = "Somebody"`,
+		`poet = "Somebody Else"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the file does not say %s:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, `\glissando`) != 1 || strings.Count(out, `\sustainOff`) != 2 {
+		t.Errorf("a glissando to nowhere or a pedal lifted twice was written:\n%s", out)
+	}
+	compiles(t, out)
+}
+
+// A pedal pressed and never lifted is still a file LilyPond reads.
+func TestAPedalNeverLiftedStillCompiles(t *testing.T) {
+	pressed := note(model.StepC, 4, whole)
+	pressed.Pedal = &model.PedalMark{Start: true}
+	compiles(t, render(t, tune(fourFour, []model.Element{pressed}, []model.Element{note(model.StepD, 4, whole)})))
+}

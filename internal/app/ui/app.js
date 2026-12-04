@@ -1813,6 +1813,9 @@ async function action(name) {
     case "gliss-none": await setGlissando("none"); break;
     case "staff-line": await setStaffLine(false); break;
     case "staff-line-none": await setStaffLine(true); break;
+    case "staff-name":
+      await nameStaffDialog(state.selection?.part ?? 0);
+      break;
     case "staff-lines":
       await setStaffLinesDialog(state.selection?.part ?? 0);
       break;
@@ -2905,7 +2908,8 @@ async function loadInfo() {
           <button class="eye" data-show-part="${idx}"
                   title="${p.hidden ? "Show this staff" : "Hide this staff"}"
                   aria-pressed="${p.hidden ? "true" : "false"}">${p.hidden ? "◌" : "●"}</button>
-          <span>${escapeHTML(staffTitle(i, idx))}</span>
+          <button class="linklike staff-rename" data-name-part="${idx}"
+                  title="Name this staff…">${escapeHTML(staffTitle(i, idx))}</button>
         </div>
         <div><span>Clef</span><b>${p.clef}</b></div>
         <div><span>Key</span><button class="linklike" data-key-part="${idx}">${p.key}</button></div>
@@ -2942,6 +2946,8 @@ async function loadInfo() {
       setTimeDialog();
     })
   );
+  $$("[data-name-part]").forEach((b) =>
+    b.addEventListener("click", () => void nameStaffDialog(Number(b.dataset.namePart))));
   $$("[data-inst-part]").forEach((b) =>
     b.addEventListener("click", () => {
       state.selection = { ...(state.selection || {}), part: Number(b.dataset.instPart) };
@@ -14927,6 +14933,38 @@ async function openHeaderPicker(head) {
 // What is drawn changes and where the notes go does not — the staff keeps
 // the height and the positions of a five-line staff — so this can be
 // changed back and forth without touching the music.
+// printedStaffName is the name drawn in front of a staff: its own, or the
+// one name the brace joining it to its neighbour carries for both.
+function printedStaffName(info, part) {
+  const g = (info?.groups || []).find((g) =>
+    g.symbol === "brace" && g.name && part >= g.first && part <= g.last);
+  return (g && g.name) || info?.parts?.[part]?.name || "";
+}
+
+// nameStaffDialog asks what a staff is called and calls it that.
+//
+// The name comes from wherever the staff did — "Voice" from a page that
+// was read, the instrument's from the list it was chosen in — and there
+// was no way to say otherwise short of choosing the instrument again. An
+// empty answer takes the name away, and the staff goes by its instrument's.
+async function nameStaffDialog(part) {
+  const now = printedStaffName(state.info, part);
+  const v = await ask({
+    title: "Name this staff", label: "Called", value: now,
+    note: "Written in front of the staff. Leave it empty to go by the instrument's name.",
+  });
+  if (v === null || v.trim() === now) return;
+  const res = await fetch(`/api/staff?part=${part}&name=${encodeURIComponent(v.trim())}`,
+                          { method: "POST" });
+  if (!res.ok) {
+    status("Could not name the staff: " + (await res.text()).trim());
+    return;
+  }
+  await refreshScore();
+  status(v.trim() ? "The staff is called " + v.trim()
+    : "The staff goes by its instrument's name now");
+}
+
 async function setStaffLinesDialog(part) {
   const now = String(state.info?.parts?.[part]?.staffLines || 5);
   const v = await ask({
@@ -25077,6 +25115,8 @@ const MENU_DRAWINGS = {
    * side by side would be twelve near-identical dots. The words say which
    * mark; this says the entry takes one away. */
   // One long line with a notehead on it: the staff this entry makes.
+  "staff-name": '<path d="M3 9h18M3 12h18M3 15h18" opacity=".45"/>' +
+    '<path d="M5 20l3.5-9 3.5 9M6.2 17h4.6"/>',
   "staff-lines": '<line x1="2" y1="12" x2="22" y2="12"/>' +
     '<circle cx="9" cy="12" r="2.6"/>' +
     '<line x1="11.5" y1="12" x2="11.5" y2="5"/>',

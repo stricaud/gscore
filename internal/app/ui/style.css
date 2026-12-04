@@ -1553,6 +1553,16 @@ body.player.bare { grid-template-rows: 1fr; }
 .part-card .eye:hover { color: var(--accent); border-color: var(--accent); }
 .part-card .name { min-width: 0; }
 .part-card .name > span { overflow-wrap: anywhere; }
+/* The name is how the staff is renamed, and still reads as a name: the
+   words as they were, underlined only under the pointer. */
+.part-card .name > .staff-rename {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  color: inherit;
+  text-align: right;
+  text-decoration: none;
+}
+.part-card .name > .staff-rename:hover { text-decoration: underline dotted; }
 
 /* A hidden staff is dimmed but not disabled-looking, and says in words that
    it is hidden and what to do about it — a greyed card with a small symbol on

@@ -148,7 +148,7 @@ test("a piano's two staves are its right hand and its left, whatever the file ca
   assert.equal(staffTitle(organ, 0), "Great");
   assert.equal(staffTitle(band, 1), "Trumpet");
   // The cards beside the score say the same.
-  assert.ok(src.includes("<span>${escapeHTML(staffTitle(i, idx))}</span>"),
+  assert.ok(src.includes(">${escapeHTML(staffTitle(i, idx))}</button>"),
     "the staff cards still say Piano over Voice P1");
 });
 

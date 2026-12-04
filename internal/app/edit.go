@@ -2487,8 +2487,28 @@ func (a *App) handleStaff(w http.ResponseWriter, r *http.Request) {
 		p.Hidden = v == "1"
 		changed = append(changed, "hidden")
 	}
-	if v := q.Get("name"); v != "" {
-		p.Name = strings.TrimSpace(v)
+	// What the staff is called, in front of it and wherever staves are
+	// listed. An empty name takes it away, and the staff goes by its
+	// instrument's.
+	//
+	// The two staves of one instrument joined by a brace are named once,
+	// by the brace — "Piano" stands between them — so that is the name
+	// changed for either of them; what each staff is called underneath is
+	// never drawn while the brace has a name.
+	if v, ok := q["name"]; ok && len(v) > 0 {
+		name := strings.TrimSpace(v[0])
+		renamed := false
+		for i := range a.score.Groups {
+			g := &a.score.Groups[i]
+			if g.Symbol == model.GroupBrace && g.Name != "" && name != "" &&
+				partIdx >= g.First && partIdx <= g.Last {
+				g.Name = name
+				renamed = true
+			}
+		}
+		if !renamed {
+			p.Name = name
+		}
 		changed = append(changed, "name")
 	}
 	if len(changed) == 0 {

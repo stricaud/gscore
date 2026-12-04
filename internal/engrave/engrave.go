@@ -176,7 +176,69 @@ type Circle struct {
 // Curve is a slur or a tie, drawn as a quadratic arc.
 type Curve struct {
 	X1, Y1, CX, CY, X2, Y2 float64
-	Thickness              float64
+	// Thickness is how heavy the curve is: all along it where End is
+	// nothing, and at its middle where End says how light its ends are.
+	Thickness float64
+	// End is the weight a slur or a tie tapers to at each end. A curve an
+	// engraver cuts is a blade, full in the middle and fine at the tips;
+	// drawn at one weight all along it is a bent wire.
+	End float64
+	// Flat is how far the curve's shoulders are pushed out towards its
+	// ends, from nothing — the parabola the three points above describe —
+	// up to nearly one. A long slur is level over most of the phrase and
+	// turns down to its notes only at the ends; a parabola of the same
+	// height is a shallow smear with points.
+	//
+	// The ends and the height stay what the three points say, so
+	// everything worked out from them — what the curve clears, how far it
+	// rises — still holds: pushed out, it only stands further from the
+	// line between its ends, never nearer.
+	Flat float64
+}
+
+// Controls is the curve as the cubic it is drawn as: the two points between
+// its ends that it is pulled towards. With Flat at nothing they are the
+// parabola's own, exactly.
+func (c Curve) Controls() (ax, ay, bx, by float64) {
+	return cubicControls(c.X1, c.Y1, c.CX, c.CY, c.X2, c.Y2, c.Flat)
+}
+
+func cubicControls(x1, y1, cx, cy, x2, y2, flat float64) (ax, ay, bx, by float64) {
+	in := (1 - flat) / 3
+	ox, oy := (cx-(x1+x2)/2)*2/3, (cy-(y1+y2)/2)*2/3
+	return x1 + in*(x2-x1) + ox, y1 + in*(y2-y1) + oy,
+		x2 - in*(x2-x1) + ox, y2 - in*(y2-y1) + oy
+}
+
+// At is the point a fraction t of the way along the curve.
+func (c Curve) At(t float64) (x, y float64) {
+	ax, ay, bx, by := c.Controls()
+	u := 1 - t
+	return u*u*u*c.X1 + 3*u*u*t*ax + 3*u*t*t*bx + t*t*t*c.X2,
+		u*u*u*c.Y1 + 3*u*u*t*ay + 3*u*t*t*by + t*t*t*c.Y2
+}
+
+// Blade is the outline of a curve that tapers: the two cubics its ink lies
+// between, both running from one end to the other, and the weight of the
+// line the outline is drawn with, which is what the tips come to. ok is
+// false for a curve of one weight, which is a line and has no outline.
+func (c Curve) Blade() (outer, inner [4][2]float64, line float64, ok bool) {
+	if c.End <= 0 || c.Thickness <= c.End {
+		return outer, inner, 0, false
+	}
+	ax, ay, bx, by := c.Controls()
+	dx, dy := c.X2-c.X1, c.Y2-c.Y1
+	n := math.Hypot(dx, dy)
+	if n == 0 {
+		return outer, inner, 0, false
+	}
+	// A cubic moves at its middle by three quarters of what its two inner
+	// points move by, and the outline's own line adds its weight all round.
+	off := (c.Thickness - c.End) / 1.5
+	px, py := -dy/n*off, dx/n*off
+	outer = [4][2]float64{{c.X1, c.Y1}, {ax + px, ay + py}, {bx + px, by + py}, {c.X2, c.Y2}}
+	inner = [4][2]float64{{c.X1, c.Y1}, {ax - px, ay - py}, {bx - px, by - py}, {c.X2, c.Y2}}
+	return outer, inner, c.End, true
 }
 
 // Layout is a complete drawing, in staff spaces.
@@ -457,6 +519,9 @@ type ArcPos struct {
 	CY float64 `json:"cy"`
 	X2 float64 `json:"x2"`
 	Y2 float64 `json:"y2"`
+	// Flat is how far its shoulders are pushed out: see Curve.Flat. With
+	// nothing here it is the parabola through the three points.
+	Flat float64 `json:"flat,omitempty"`
 }
 
 // TremoloPos is one two-note tremolo's beams on the page, in staff spaces.
@@ -3517,6 +3582,18 @@ func (e *engraver) measureBox(p *model.Part, m *model.Measure, index int) measur
 		// notes set side by side.
 		if tremoloPairOpens(col.elems) {
 			need := noteheadWidth(model.Whole) + tremoloPairRoom
+			col.width = math.Max(col.width, need)
+			least = math.Max(least, need)
+		}
+		// A note tied to the next has the tie between the two heads, and a
+		// tie needs some length to read as one. Left to the note's own
+		// width, a tie out of a short note was a tick a space long: three
+		// of them stacked on a chord read as a smudge between two chords.
+		if dots, ok := tieOpens(col.elems); ok {
+			need := noteheadWidth(model.Quarter) + 2*tieGap + sp.TieRoom
+			if dots > 0 {
+				need += sp.DotToNote + float64(dots)*dotStep(sp)
+			}
 			col.width = math.Max(col.width, need)
 			least = math.Max(least, need)
 		}

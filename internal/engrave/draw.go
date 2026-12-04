@@ -2714,6 +2714,32 @@ const (
 
 // tremoloPairOpens says a column opens a two-note tremolo between stemless
 // notes, which draws its strokes in the gap after it.
+// tieOpens says whether a note or a notehead in this column is tied to the
+// one after it, and how many dots the most dotted of those carries: the
+// tie runs past them.
+func tieOpens(elems []voiced) (dots int, ok bool) {
+	for _, v := range elems {
+		tied := false
+		switch x := v.el.(type) {
+		case *model.Note:
+			tied = x.Marks.TieStart
+		case *model.Chord:
+			tied = x.Marks.TieStart
+			for _, n := range x.Notes {
+				tied = tied || n.TieStart
+			}
+		}
+		if !tied {
+			continue
+		}
+		ok = true
+		if _, d, written := v.el.Duration().Written(); written && d > dots {
+			dots = d
+		}
+	}
+	return dots, ok
+}
+
 func tremoloPairOpens(elems []voiced) bool {
 	for _, v := range elems {
 		var m *model.Marks

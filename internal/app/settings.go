@@ -164,6 +164,14 @@ type settings struct {
 	// nothing of the last one.
 	NoFirstScore bool `json:"noFirstScore,omitempty"`
 
+	// EngravingProfiles are the sets of engraving measurements this person
+	// keeps, by the names they gave them: each holds what it sets
+	// differently from gscore's own style and nothing else. EngravingDefault
+	// is the one every score follows that does not name another; empty is
+	// gscore's own. See engravingprofile.go.
+	EngravingProfiles map[string]map[string]float64 `json:"engravingProfiles,omitempty"`
+	EngravingDefault  string                        `json:"engravingDefault,omitempty"`
+
 	// UIScale is how big the interface is drawn, where one is the size it
 	// was designed at.
 	//

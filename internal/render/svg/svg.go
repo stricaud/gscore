@@ -247,8 +247,21 @@ func Render(w io.Writer, lay *engrave.Layout, opt Options) error {
 			math.Max(c.X1, math.Max(c.X2, c.CX)), math.Max(c.Y1, math.Max(c.Y2, c.CY))) {
 			continue
 		}
-		fmt.Fprintf(&b, `<path class="curve" d="M %.2f %.2f Q %.2f %.2f %.2f %.2f" stroke-width="%.2f"/>`+"\n",
-			c.X1*s, c.Y1*s, c.CX*s, c.CY*s, c.X2*s, c.Y2*s, c.Thickness*s)
+		// A slur or a tie is a blade: the shape between two curves, filled,
+		// with the outline's own weight for its tips. Anything else that
+		// is a curve is a line of one weight.
+		if outer, inner, line, ok := c.Blade(); ok {
+			fmt.Fprintf(&b, `<path class="curve blade" d="M %.2f %.2f C %.2f %.2f %.2f %.2f %.2f %.2f `+
+				`C %.2f %.2f %.2f %.2f %.2f %.2f Z" stroke-width="%.2f"/>`+"\n",
+				outer[0][0]*s, outer[0][1]*s, outer[1][0]*s, outer[1][1]*s,
+				outer[2][0]*s, outer[2][1]*s, outer[3][0]*s, outer[3][1]*s,
+				inner[2][0]*s, inner[2][1]*s, inner[1][0]*s, inner[1][1]*s,
+				inner[0][0]*s, inner[0][1]*s, line*s)
+			continue
+		}
+		ax, ay, bx, by := c.Controls()
+		fmt.Fprintf(&b, `<path class="curve" d="M %.2f %.2f C %.2f %.2f %.2f %.2f %.2f %.2f" stroke-width="%.2f"/>`+"\n",
+			c.X1*s, c.Y1*s, ax*s, ay*s, bx*s, by*s, c.X2*s, c.Y2*s, c.Thickness*s)
 	}
 
 	for _, g := range lay.Glyphs {
@@ -409,6 +422,7 @@ func writeStyle(b *strings.Builder, opt Options, s float64) {
 	fmt.Fprintf(b, `%s.t{font-family:"Times New Roman",Times,"Liberation Serif",serif;fill:#000;white-space:pre;}`+"\n", under)
 	fmt.Fprintf(b, `%sline{stroke:#000;stroke-linecap:butt;}`+"\n", under)
 	fmt.Fprintf(b, `%spath.curve{fill:none;stroke:#000;}`+"\n", under)
+	fmt.Fprintf(b, `%spath.blade{fill:#000;stroke-linejoin:round;}`+"\n", under)
 	b.WriteString("</style>\n")
 }
 

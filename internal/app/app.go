@@ -673,6 +673,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/transpose":        a.handleTranspose,
 		"/api/pickup":           a.handlePickup,
 		"/api/engraving":        a.handleEngraving,
+		"/api/engravingprofile": a.handleEngravingProfile,
 		"/api/numbering":        a.handleNumbering,
 		"/api/systems":          a.handleSystems,
 		"/api/find":             a.handleFind,

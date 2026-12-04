@@ -5559,6 +5559,29 @@ function selectStaffLine(l) {
 // the gap between them is where a click means "put the cursor here".
 const arcReach = { slur: 1.2, tie: 0.7 };
 
+// arcControls is a slur or a tie as the cubic it is drawn as: the two
+// points between its ends that it is pulled towards.
+//
+// The engraver hands over both ends and one point between them, which is a
+// parabola, and how far the curve's shoulders are pushed out from that —
+// a long slur runs level over its phrase and turns down only at the ends.
+// The same arithmetic as engrave.Curve.Controls, because what is clicked
+// and what is lit has to be the curve that was drawn.
+function arcControls(a) {
+  const inset = (1 - (a.flat || 0)) / 3;
+  const ox = (a.cx - (a.x1 + a.x2) / 2) * 2 / 3;
+  const oy = (a.cy - (a.y1 + a.y2) / 2) * 2 / 3;
+  return [a.x1 + inset * (a.x2 - a.x1) + ox, a.y1 + inset * (a.y2 - a.y1) + oy,
+          a.x2 - inset * (a.x2 - a.x1) + ox, a.y2 - inset * (a.y2 - a.y1) + oy];
+}
+
+// arcPointAt is the point a fraction t of the way along it.
+function arcPointAt(a, t, c = arcControls(a)) {
+  const u = 1 - t;
+  return [u * u * u * a.x1 + 3 * u * u * t * c[0] + 3 * u * t * t * c[2] + t * t * t * a.x2,
+          u * u * u * a.y1 + 3 * u * u * t * c[1] + 3 * u * t * t * c[3] + t * t * t * a.y2];
+}
+
 // awayFromArc is how far a point is from a quadratic, by walking it.
 //
 // Sampled rather than solved: the exact distance from a point to a quadratic
@@ -5582,11 +5605,9 @@ function awayFromArc(a, x, y) {
   // The control polygon is never shorter than the curve it holds.
   const reach = Math.hypot(a.cx - a.x1, a.cy - a.y1) + Math.hypot(a.x2 - a.cx, a.y2 - a.cy);
   const steps = Math.max(30, 2 * Math.ceil(reach / 0.5));
+  const controls = arcControls(a);
   for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const u = 1 - t;
-    const px = u * u * a.x1 + 2 * u * t * a.cx + t * t * a.x2;
-    const py = u * u * a.y1 + 2 * u * t * a.cy + t * t * a.y2;
+    const [px, py] = arcPointAt(a, i / steps, controls);
     const d = Math.hypot(px - x, py - y);
     if (i === steps / 2) middle = d;
     if (Math.hypot(px - a.x1, py - a.y1) < free) continue;
@@ -9034,8 +9055,9 @@ function headGlyphAt(svg, ref, y, z) {
 function selectionArc(a, z) {
   const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
   p.setAttribute("class", "selection-arc");
-  p.setAttribute("d", `M ${a.x1 * z} ${a.y1 * z} Q ${a.cx * z} ${a.cy * z} ` +
-    `${a.x2 * z} ${a.y2 * z}`);
+  const c = arcControls(a);
+  p.setAttribute("d", `M ${a.x1 * z} ${a.y1 * z} C ${c[0] * z} ${c[1] * z} ` +
+    `${c[2] * z} ${c[3] * z} ${a.x2 * z} ${a.y2 * z}`);
   // Wide enough to show on both sides of the black curve it sits behind,
   // which is what makes it read as the curve lit up rather than as a curve
   // drawn slightly badly. In staff spaces, so it holds at any zoom.
@@ -11936,8 +11958,14 @@ async function numberingDialog() {
 //
 //   g: [codepoint, x, staffStep]  a music glyph, by its place on the staff
 //   l: [x0, y0, x1, y1, weight]   a plain line: a barline, a beam, a staff
+//   b: [x0, y0, x1, y1, rise, flat, middle, tips, red, dotted]
+//                                 a slur or a tie, as the blade it is cut
+//                                 as: how far its middle rises in staff
+//                                 spaces, how far its shoulders are pushed
+//                                 out, and its weight at the middle and at
+//                                 the tips
 //   h: [x0, x1, step]             the red mark, measuring across
-//   v: [x, step0, step1]          the red mark, measuring down
+//   v: [x, step0, step1]          the red mark, measuring down; v2 a second
 //   staff: step                   five staff lines behind it all
 //
 // x is in staff spaces from the left. A step is half a staff space, zero
@@ -12008,10 +12036,46 @@ const KNOB_PICTURES = {
     h: [3.18, 3.6, 7.4] },
 
   // Slurs and ties, whose weight is measured at the middle of the curve.
-  slurMidpointThickness: { g: [["\ue1d5", 1, -4], ["\ue1d5", 5, -4]],
-    c: [[1.6, -1, 5.6, -1, 3.6, 4, 1]] },
-  tieMidpointThickness: { g: [["\ue0a3", 1, -2], ["\ue0a3", 4, -2]],
-    c: [[1.6, 1, 4.6, 1, 3.1, 4, 1]] },
+  slurMidpointThickness: { g: [["\ue0a4", 0.9, -2], ["\ue0a4", 7.5, -2]],
+    b: [[1.5, 0, 8.1, 0, 1.5, 0.4, 0.6, 0.1]], v: [4.8, 2.2, 3.8] },
+  tieMidpointThickness: { g: [["\ue0a4", 1.2, 1], ["\ue0a4", 6.8, 1]],
+    b: [[2.6, 2.2, 6.6, 2.2, 0.7, 0.2, 0.55, 0.1]], v: [4.6, 2.9, 4.3] },
+  // The rest of how the two are shaped, each with a picture of its own:
+  // the curve is drawn as it is engraved — a blade — and exaggerated where
+  // the number is about its weight, since a tenth of a space is nothing
+  // anybody can see at this size.
+  slurEndpointThickness: { g: [["\ue0a4", 0.9, -2], ["\ue0a4", 7.5, -2]],
+    b: [[1.5, 0, 8.1, 0, 1.5, 0.4, 0.5, 0.3]],
+    v: [1.5, -0.7, 0.7], v2: [8.1, -0.7, 0.7] },
+  // How high: the red mark runs from the line between its ends to its top.
+  slurRise: { g: [["\ue0a4", 0.3, -2], ["\ue0a4", 8.1, -2]],
+    b: [[0.9, 0, 8.7, 0, 1.7, 0.55, 0.3, 0.1]],
+    l: [[0.9, 0, 8.7, 0, 0.06]], v: [4.8, 0, 3.4] },
+  // How quickly: a short slur beside a long one, each with its own height.
+  slurRatio: { g: [["\ue0a4", 0.2, -2], ["\ue0a4", 2.1, -2], ["\ue0a4", 3.9, -2], ["\ue0a4", 8.1, -2]],
+    b: [[0.8, 0, 2.7, 0, 0.45, 0, 0.3, 0.1], [4.5, 0, 8.7, 0, 1.3, 0.3, 0.3, 0.1]],
+    v: [1.75, 0, 0.9], v2: [6.6, 0, 2.6] },
+  // How level: the plain arc dotted behind, and the curve as set in red.
+  slurShoulder: { g: [["\ue0a4", 0.3, -2], ["\ue0a4", 8.1, -2]],
+    b: [[0.9, 0, 8.7, 0, 1.6, 0, 0.12, 0.12, false, true],
+        [0.9, 0, 8.7, 0, 1.6, 0.8, 0.3, 0.1, true]] },
+  tieEndpointThickness: { g: [["\ue0a4", 1.2, 1], ["\ue0a4", 6.8, 1]],
+    b: [[2.6, 2.2, 6.6, 2.2, 0.7, 0.2, 0.5, 0.3]],
+    v: [2.6, 1.5, 2.9], v2: [6.6, 1.5, 2.9] },
+  tieRise: { g: [["\ue0a4", 1.2, 1], ["\ue0a4", 6.8, 1]],
+    b: [[2.6, 2.2, 6.6, 2.2, 0.9, 0.2, 0.3, 0.1]],
+    l: [[2.6, 2.2, 6.6, 2.2, 0.06]], v: [4.6, 2.2, 4] },
+  tieRatio: { g: [["\ue0a4", 0.2, 1], ["\ue0a4", 2.4, 1], ["\ue0a4", 4.1, 1], ["\ue0a4", 8.1, 1]],
+    b: [[1.5, 2.2, 2.3, 2.2, 0.25, 0, 0.3, 0.1], [5.4, 2.2, 8, 2.2, 0.75, 0.15, 0.3, 0.1]],
+    v: [1.9, 2.2, 2.7], v2: [6.7, 2.2, 3.7] },
+  // How far off the note: from the middle of the notehead up to the tie's end.
+  tieLift: { g: [["\ue0a4", 1.2, 1], ["\ue0a4", 6.8, 1]],
+    b: [[2.6, 3.4, 6.6, 3.4, 0.6, 0.2, 0.3, 0.1]],
+    l: [[1.2, 1, 3.4, 1, 0.06]], v: [3, 1, 3.4] },
+  // How long at least: the room between the two noteheads.
+  tieRoom: { g: [["\ue0a4", 1.2, 1], ["\ue0a4", 6.8, 1]],
+    b: [[2.6, 2.2, 6.6, 2.2, 0.6, 0.2, 0.3, 0.1]],
+    h: [2.4, 6.8, -1.6] },
 
   // The lines that are not notes.
   staffLineThickness: { redLine: 0 },
@@ -12099,6 +12163,27 @@ function knobPicture(spec) {
     out.push(`<path${mark(red)} d="M${x0} ${sy(s0)} Q${cx} ${sy(cs)} ` +
       `${x1} ${sy(s1)}" fill="none" stroke="currentColor" stroke-width="0.16"/>`);
   }
+  // A slur or a tie, by the same arithmetic the engraver draws one with:
+  // a cubic between its two ends, its inner points pushed out towards them
+  // by flat, and the ink the shape between that curve moved up and moved
+  // down — see engrave.Curve.Blade.
+  for (const [x0, s0, x1, s1, rise, flat, mid, tip, red, dotted] of spec.b || []) {
+    const y0 = sy(s0), y1 = sy(s1);
+    const inset = (1 - (flat || 0)) / 3;
+    const lift = -rise * 4 / 3;
+    const ax = x0 + inset * (x1 - x0), ay = y0 + inset * (y1 - y0) + lift;
+    const bx = x1 - inset * (x1 - x0), by = y1 - inset * (y1 - y0) + lift;
+    if (dotted || mid <= tip) {
+      out.push(`<path${mark(red)} d="M${x0} ${y0} C${ax} ${ay} ${bx} ${by} ${x1} ${y1}" ` +
+        `fill="none" stroke="currentColor" stroke-width="${mid}"` +
+        (dotted ? ' stroke-dasharray="0.3 0.3" opacity=".6"' : "") + "/>");
+      continue;
+    }
+    const off = (mid - tip) / 1.5;
+    out.push(`<path${mark(red)} d="M${x0} ${y0} C${ax} ${ay - off} ${bx} ${by - off} ${x1} ${y1} ` +
+      `C${bx} ${by + off} ${ax} ${ay + off} ${x0} ${y0} Z" fill="currentColor" ` +
+      `stroke="currentColor" stroke-width="${tip}" stroke-linejoin="round"/>`);
+  }
   for (const [ch, x, step, red] of spec.g || []) {
     out.push(`<text${mark(red)} x="${x}" y="${sy(step)}" font-family="Bravura" ` +
       `font-size="4" fill="currentColor">${ch}</text>`);
@@ -12117,8 +12202,9 @@ function knobPicture(spec) {
   };
   if (Array.isArray(spec.h)) across(...spec.h);
   if (spec.h2) across(...spec.h2);
-  if (spec.v) {
-    const [x, s0, s1] = spec.v, y0 = sy(s0), y1 = sy(s1);
+  for (const down of [spec.v, spec.v2]) {
+    if (!down) continue;
+    const [x, s0, s1] = down, y0 = sy(s0), y1 = sy(s1);
     out.push(`<line x1="${x}" y1="${y0}" x2="${x}" y2="${y1}" ${red}/>`);
     out.push(`<line x1="${x - 0.35}" y1="${y0}" x2="${x + 0.35}" y2="${y0}" ${red}/>`);
     out.push(`<line x1="${x - 0.35}" y1="${y1}" x2="${x + 0.35}" y2="${y1}" ${red}/>`);
@@ -20744,12 +20830,8 @@ function arcPoints(a) {
   const reach = Math.hypot(a.cx - a.x1, a.cy - a.y1) + Math.hypot(a.x2 - a.cx, a.y2 - a.cy);
   const steps = Math.max(30, Math.ceil(reach / 0.25));
   const out = [];
-  for (let i = 0; i <= steps; i++) {
-    const t = i / steps;
-    const u = 1 - t;
-    out.push([u * u * a.x1 + 2 * u * t * a.cx + t * t * a.x2,
-              u * u * a.y1 + 2 * u * t * a.cy + t * t * a.y2]);
-  }
+  const controls = arcControls(a);
+  for (let i = 0; i <= steps; i++) out.push(arcPointAt(a, i / steps, controls));
   return out;
 }
 

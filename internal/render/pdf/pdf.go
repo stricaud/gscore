@@ -791,6 +791,22 @@ func (r *renderer) drawCurves(top, bottom float64) {
 		if !visible(c.Y1, top, bottom) && !visible(c.Y2, top, bottom) {
 			continue
 		}
+		// A slur or a tie is the shape between two curves, filled, with
+		// the outline's own weight for its tips; see engrave.Curve.Blade.
+		if outer, inner, line, ok := c.Blade(); ok {
+			r.page.Save()
+			r.page.RoundJoins()
+			r.page.SetLineWidth(float64(pdf.Point(line) * r.s))
+			r.page.Begin(r.x(outer[0][0]), r.y(outer[0][1]))
+			r.page.CurveTo(r.x(outer[1][0]), r.y(outer[1][1]),
+				r.x(outer[2][0]), r.y(outer[2][1]), r.x(outer[3][0]), r.y(outer[3][1]))
+			r.page.CurveTo(r.x(inner[2][0]), r.y(inner[2][1]),
+				r.x(inner[1][0]), r.y(inner[1][1]), r.x(inner[0][0]), r.y(inner[0][1]))
+			r.page.ClosePath()
+			r.page.Paint(true, true)
+			r.page.Restore()
+			continue
+		}
 		r.page.Quad(r.x(c.X1), r.y(c.Y1), r.x(c.CX), r.y(c.CY),
 			r.x(c.X2), r.y(c.Y2), pdf.Point(c.Thickness)*r.s)
 	}

@@ -15,6 +15,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/stricaud/gscore/internal/engrave"
 )
@@ -62,6 +63,10 @@ type engravingKnob struct {
 	Default float64 `json:"default"`
 	// Set says this score has an answer of its own for this one.
 	Set bool `json:"set"`
+	// House is what gscore's own style says, where Default — what this
+	// score would engrave at if it said nothing — is something else: the
+	// profile it follows has an answer for this one.
+	House float64 `json:"house"`
 }
 
 // handleEngraving reads or changes what this score is engraved by.
@@ -99,6 +104,25 @@ func (a *App) engravingSet(w http.ResponseWriter, r *http.Request) {
 		*into = nil
 		a.writeEngraving(w)
 		return
+	}
+	// Which profile this score follows: one by name, gscore's own style
+	// and nothing else, or — said with nothing — whichever is the person's
+	// default. The score's, whatever is on the screen: a part is engraved
+	// by the profile its score is.
+	if v, ok := q["profile"]; ok {
+		name := ""
+		if len(v) > 0 {
+			name = strings.TrimSpace(v[0])
+		}
+		if name != "" && name != houseProfile {
+			if _, kept := loadSettings().EngravingProfiles[name]; !kept {
+				http.Error(w, "there is no engraving profile called "+name,
+					http.StatusBadRequest)
+				return
+			}
+		}
+		a.score.EngravingProfile = name
+		delete(q, "profile")
 	}
 
 	// Read every one asked for before writing any of them, so a request
@@ -158,7 +182,11 @@ func (a *App) engravingSet(w http.ResponseWriter, r *http.Request) {
 
 // writeEngraving sends the list. The caller holds the lock.
 func (a *App) writeEngraving(w http.ResponseWriter) {
-	opt := engrave.DefaultOptions()
+	house := engrave.DefaultOptions()
+	// What the score would engrave at if it said nothing: gscore's own
+	// style with the profile it follows over it.
+	using, kept, missing := profileOf(a.score)
+	opt := engrave.WithProfile(house, kept)
 	// What is being looked at, so that the window shows the numbers it
 	// would change rather than the score's while a part is on the screen.
 	have := a.score.Engraving
@@ -178,13 +206,21 @@ func (a *App) writeEngraving(w http.ResponseWriter) {
 		out = append(out, engravingKnob{
 			Name: k.Name, Label: k.Label, Group: k.Group, Unit: k.Unit,
 			Min: k.Min, Max: k.Max, Floor: lo, Ceiling: hi,
-			Value: v, Default: k.Get(opt), Set: set,
+			Value: v, Default: k.Get(opt), Set: set, House: k.Get(house),
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	// of names the part these belong to, where a part is what is being
 	// looked at, so the window can say whose measurements it is showing.
-	json.NewEncoder(w).Encode(map[string]any{"knobs": out, "of": of})
+	// And the profiles: which there are, which this score asks for, which
+	// is the person's default, and which is in fact in use — not always
+	// the one asked for, where that one is not kept on this machine.
+	st := loadSettings()
+	json.NewEncoder(w).Encode(map[string]any{
+		"knobs": out, "of": of,
+		"profiles": profileNames(st), "profile": a.score.EngravingProfile,
+		"default": defaultProfile(st), "using": using, "missing": missing,
+	})
 }
 
 // trimFloat writes a number the way a person would: 0.4 and not 0.400000.

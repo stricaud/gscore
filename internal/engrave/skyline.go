@@ -303,10 +303,7 @@ const curveSteps = 16
 func addCurve(s *skyline, c Curve) {
 	px, py := c.X1, c.Y1
 	for i := 1; i <= curveSteps; i++ {
-		t := float64(i) / curveSteps
-		u := 1 - t
-		x := u*u*c.X1 + 2*u*t*c.CX + t*t*c.X2
-		y := u*u*c.Y1 + 2*u*t*c.CY + t*t*c.Y2
+		x, y := c.At(float64(i) / curveSteps)
 		s.add(math.Min(px, x), math.Max(px, x),
 			math.Min(py, y), math.Max(py, y))
 		px, py = x, y

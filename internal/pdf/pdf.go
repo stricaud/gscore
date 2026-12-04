@@ -323,6 +323,11 @@ func (p *Page) CurveTo(c1x, c1y, c2x, c2y, x, y Point) {
 		c1x, c1y, c2x, c2y, x, y)
 }
 
+// RoundJoins makes the corners of outlines drawn from here on round, until
+// the state is restored: the tip of a slur is a corner of a degree or two,
+// and mitred it is a spike several times the length of the line's weight.
+func (p *Page) RoundJoins() { p.buf.WriteString("1 j\n") }
+
 // ClosePath joins the end of the outline back to where it started.
 func (p *Page) ClosePath() { p.buf.WriteString(" h") }
 

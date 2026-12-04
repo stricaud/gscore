@@ -1346,6 +1346,21 @@ type Score struct {
 
 	Engraving map[string]float64
 
+	// EngravingProfile names the set of measurements this score is
+	// engraved by before its own are applied: one of the profiles kept on
+	// the machine, by the name its owner gave it.
+	//
+	// A profile is a house style somebody keeps for a kind of music — the
+	// band's parts, the hymn book — and it lives with the person and not
+	// in the file, because it is theirs to change and every score that
+	// follows it should change with it. So only the name is here. Empty
+	// follows whichever profile is the person's default; a name nobody on
+	// this machine has kept does the same, so a score sent to somebody
+	// else opens in their style and still says whose it was written in.
+	// What this one score wants differently from all of that is Engraving,
+	// above, which does travel in the file.
+	EngravingProfile string
+
 	// Page is the paper this score is printed on: its size, which way up,
 	// and its margins. See Page, which has the reasoning.
 	//

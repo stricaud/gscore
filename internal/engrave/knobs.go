@@ -161,9 +161,36 @@ var Knobs = []Knob{
 	{"slurMidpointThickness", "Slur thickness at its middle", "Slurs and ties", 0.08, 0.6, "spaces",
 		func(o *Options) float64 { return o.Defaults.SlurMidpointThickness },
 		func(o *Options, v float64) { o.Defaults.SlurMidpointThickness = v }},
+	{"slurEndpointThickness", "Slur thickness at its tips", "Slurs and ties", 0.03, 0.3, "spaces",
+		func(o *Options) float64 { return o.Defaults.SlurEndpointThickness },
+		func(o *Options, v float64) { o.Defaults.SlurEndpointThickness = v }},
+	{"slurRise", "Most a slur rises, however long", "Slurs and ties", 0.8, 4, "spaces",
+		func(o *Options) float64 { return o.Spacings.SlurRise },
+		func(o *Options, v float64) { o.Spacings.SlurRise = v }},
+	{"slurRatio", "How quickly a slur rises with its length", "Slurs and ties", 0.05, 0.5, "",
+		func(o *Options) float64 { return o.Spacings.SlurRatio },
+		func(o *Options, v float64) { o.Spacings.SlurRatio = v }},
+	{"slurShoulder", "How level the middle of a long slur is", "Slurs and ties", 0, 1, "",
+		func(o *Options) float64 { return o.Spacings.SlurShoulder },
+		func(o *Options, v float64) { o.Spacings.SlurShoulder = v }},
 	{"tieMidpointThickness", "Tie thickness at its middle", "Slurs and ties", 0.08, 0.6, "spaces",
 		func(o *Options) float64 { return o.Defaults.TieMidpointThickness },
 		func(o *Options, v float64) { o.Defaults.TieMidpointThickness = v }},
+	{"tieEndpointThickness", "Tie thickness at its tips", "Slurs and ties", 0.03, 0.3, "spaces",
+		func(o *Options) float64 { return o.Defaults.TieEndpointThickness },
+		func(o *Options, v float64) { o.Defaults.TieEndpointThickness = v }},
+	{"tieRise", "Most a tie rises, however long", "Slurs and ties", 0.3, 2, "spaces",
+		func(o *Options) float64 { return o.Spacings.TieRise },
+		func(o *Options, v float64) { o.Spacings.TieRise = v }},
+	{"tieRatio", "How quickly a tie rises with its length", "Slurs and ties", 0.05, 0.5, "",
+		func(o *Options) float64 { return o.Spacings.TieRatio },
+		func(o *Options, v float64) { o.Spacings.TieRatio = v }},
+	{"tieLift", "How far a tie's ends stand off the middle of the note", "Slurs and ties", 0.2, 1, "spaces",
+		func(o *Options) float64 { return o.Spacings.TieLift },
+		func(o *Options, v float64) { o.Spacings.TieLift = v }},
+	{"tieRoom", "Least length of a tie", "Slurs and ties", 0.8, 4, "spaces",
+		func(o *Options) float64 { return o.Spacings.TieRoom },
+		func(o *Options, v float64) { o.Spacings.TieRoom = v }},
 
 	// Lines
 	{"staffLineThickness", "Staff line thickness", "Lines", 0.04, 0.4, "spaces",
@@ -271,11 +298,44 @@ func (k Knob) Clamp(v float64) float64 {
 // written by a later gscore opens here, with the settings this one
 // understands and the house style for the rest.
 func withScoreSettings(s *model.Score, opt Options) Options {
-	if s == nil || len(s.Engraving) == 0 {
+	if s == nil {
 		return opt
+	}
+	// The profile the score follows first, and then what the score says
+	// for itself over it.
+	if Profile != nil {
+		if kept := Profile(s); len(kept) > 0 {
+			for _, k := range Knobs {
+				if v, ok := kept[k.Name]; ok {
+					k.set(&opt, k.Clamp(v))
+				}
+			}
+		}
 	}
 	for _, k := range Knobs {
 		if v, ok := s.Engraving[k.Name]; ok {
+			k.set(&opt, k.Clamp(v))
+		}
+	}
+	return opt
+}
+
+// Profile is how the application says what a score is engraved by before
+// its own measurements: the profile it names, or the person's default.
+// Until it is set there is only the house style.
+//
+// Here, and asked by Engrave, for the reason withScoreSettings is: a
+// profile that reached the editor and not the printer would be a score
+// that prints differently from the way it looks. Where the profiles are
+// kept is the application's business — they are a person's, not a
+// score's, and this package knows nothing of people.
+var Profile func(s *model.Score) map[string]float64
+
+// WithProfile is opt with a set of measurements applied, by name: what a
+// profile holds, over whatever opt already says.
+func WithProfile(opt Options, kept map[string]float64) Options {
+	for _, k := range Knobs {
+		if v, ok := kept[k.Name]; ok {
 			k.set(&opt, k.Clamp(v))
 		}
 	}

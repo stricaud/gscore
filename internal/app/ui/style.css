@@ -2784,8 +2784,12 @@ dialog.wide { max-width: 640px; }
 }
 #engraving-cats button.on.has-set::after { color: inherit; }
 
+/* As tall as the list of kinds beside it, and scrolling inside that. It
+   was held to twenty-four ems while the list beside it ran to forty, so a
+   page of eleven measurements scrolled in the top half of an empty window. */
 #engraving-rows {
-  max-height: 24em;
+  height: 0;
+  min-height: 100%;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -2834,6 +2838,9 @@ dialog.wide { max-width: 640px; }
  * on a dark ground. */
 .knob-pic .mark { stroke: var(--mark); }
 .knob-pic text.mark { fill: var(--mark); stroke: none; }
+/* A slur or a tie marked as the thing being set is a filled shape, and
+   takes the mark's colour inside as well as round its edge. */
+.knob-pic path.mark[fill="currentColor"] { fill: var(--mark); }
 
 /* The matches a search turned up.
    What kind of writing it is in a column of its own, because the useful

@@ -81,7 +81,8 @@ const konst = (name) => {
 };
 
 const boxScope = (state) => new Function("state", "elementByRef",
-  [grab("arcPoints"), konst("boxKinds"), grab("marksInBox")].join("\n") +
+  [grab("arcControls"), grab("arcPointAt"), grab("arcPoints"), konst("boxKinds"),
+    grab("marksInBox")].join("\n") +
   "; return marksInBox;")(state, () => null);
 
 // A box picks up every kind of marking it touches, not only the notes.

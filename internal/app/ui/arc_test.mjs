@@ -88,7 +88,8 @@ function load(names, extra = {}) {
       return { ok: true, text: async () => "", json: async () => ({}) };
     },
   };
-  const body = [konst("arcReach"), grab("selOf"), ...names.map(grab)].join("\n") +
+  const body = [konst("arcReach"), grab("selOf"), grab("arcControls"), grab("arcPointAt"),
+    ...names.map(grab)].join("\n") +
     "\nreturn { " + names.join(", ") + " };";
   const api = new Function(...Object.keys(scope), body)(...Object.values(scope));
   return { ...api, state, said, asked };
@@ -161,8 +162,21 @@ test("a picked-up curve is lit along itself", () => {
 
   assert.equal(p.name, "path", "a box was drawn instead of the curve");
   assert.equal(p.attrs.class, "selection-arc");
-  // The same quadratic the engraver drew, at the same zoom.
-  assert.equal(p.attrs.d, "M 160 112 Q 208 56 256 96");
+  // The same curve the engraver drew, at the same zoom: the parabola
+  // through its three points, written as the cubic it is drawn as.
+  const nums = p.attrs.d.match(/-?[\d.]+/g).map(Number);
+  const want = [160, 112, 192, 224 / 3, 224, 208 / 3, 256, 96];
+  assert.match(p.attrs.d, /^M [\d. ]+ C [\d. ]+$/);
+  assert.equal(nums.length, want.length);
+  nums.forEach((n, i) => assert.ok(Math.abs(n - want[i]) < 1e-6, `${p.attrs.d} is not the curve`));
+
+  // A long slur's shoulders are pushed out, and what is lit follows them:
+  // the same ends and the same height, the two inner points further apart.
+  const level = t.selectionArc({ ...SLUR, flat: 0.6 }, 8);
+  const pushed = level.attrs.d.match(/-?[\d.]+/g).map(Number);
+  assert.ok(pushed[2] < nums[2] && pushed[4] > nums[4],
+    "a slur that runs level is lit as the plain arc it is not");
+  assert.deepEqual([pushed[0], pushed[1], pushed[6], pushed[7]], [160, 112, 256, 96]);
   assert.ok(Number(p.attrs["stroke-width"]) > 8 * 0.2,
             "the highlight is no thicker than the curve under it");
 });
@@ -262,7 +276,7 @@ test("a new selection takes away the last one's marks", () => {
     drawReviews() {},
     staffHeightOf: () => 4, headGlyphAt: () => null, barNumberOf: (m) => m + 1,
   };
-  const body = [grab("markSelection"), grab("selectionArc")].join("\n") +
+  const body = [grab("markSelection"), grab("arcControls"), grab("selectionArc")].join("\n") +
     "\nreturn { markSelection };";
   const api = new Function(...Object.keys(scope), body)(...Object.values(scope));
 
@@ -275,9 +289,10 @@ test("a new selection takes away the last one's marks", () => {
   state.selection = { part: 0, measure: 0, ref: 1, arc: TIE };
   api.markSelection();
   assert.equal(lit().length, 1, "the slur stayed lit when the tie was picked up");
-  assert.equal(lit()[0].attrs.d,
-    `M ${TIE.x1 * 8} ${TIE.y1 * 8} Q ${TIE.cx * 8} ${TIE.cy * 8} ` +
-    `${TIE.x2 * 8} ${TIE.y2 * 8}`,
+  // The tie's own ends, which the slur does not share.
+  const lit8 = lit()[0].attrs.d.match(/-?[\d.]+/g).map(Number);
+  assert.deepEqual([lit8[0], lit8[1], lit8[6], lit8[7]],
+    [TIE.x1 * 8, TIE.y1 * 8, TIE.x2 * 8, TIE.y2 * 8],
     "what is lit is not the curve that was just picked up");
 
   // And a note after them, which lights nothing of its own here.

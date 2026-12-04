@@ -342,7 +342,7 @@ func (e *engraver) breakSpansOf(open *openSpans, right float64) {
 	// of the whole layout.
 	for _, step := range sortedSteps(open.ties) {
 		t := open.ties[step]
-		e.drawTieOrSlur(t, right, t.y, tieLift, false, false)
+		e.drawTieOrSlur(t, right, t.y, e.opt.Spacings.TieLift, false, false)
 		t.x = -1
 	}
 	// A held syllable's line runs to the margin only if the sound it belongs
@@ -829,25 +829,14 @@ func (e *engraver) drawVoltasAt(parts []*model.Part, columns []float64, start, f
 const (
 	// slurLift is how far a slur's ends stand off the noteheads.
 	slurLift = 0.9
-	// slurArch is how far the middle rises above a line drawn between the
-	// ends, before the span is taken into account.
-	slurArch = 1.0
-	// slurArchPerSpace is how much more it rises for each space it covers,
-	// so a long slur is not a flat smear.
-	slurArchPerSpace = 0.09
-	// slurArchMax keeps a very long slur from arching off the page.
-	slurArchMax = 3.2
-
-	// A tie is shorter and flatter: it joins two noteheads rather than
-	// covering a phrase, so it stays close to them.
-	tieLift = 0.55
-	tieArch = 0.7
+	// How far the middle of a slur or a tie rises is Spacings' business:
+	// see SlurRise and the fields beside it, and riseFor.
 	// tieGap is the air between a tie's end and the notehead it leaves or
 	// arrives at.
 	//
 	// Both ends used to be put at the middle of their noteheads, which is
 	// where a tie is measured from and not where it is drawn from: the
-	// curve set out from under the notehead, so at tieLift below the middle
+	// curve set out from under the notehead, so at its lift below the middle
 	// of a head half a space tall it came out of the bottom of it. Reported
 	// from the page as the curve touching the note. A tie joins two notes
 	// and is not part of either, so it stands off both of them.
@@ -1296,7 +1285,7 @@ func (e *engraver) closeTie(t *openSpan, arrives, y float64) {
 		mid := (t.x + arrives) / 2
 		t.x, arrives = mid-tieLeast/2, mid+tieLeast/2
 	}
-	e.drawTieOrSlur(t, arrives, y, tieLift, false, true)
+	e.drawTieOrSlur(t, arrives, y, e.opt.Spacings.TieLift, false, true)
 }
 
 // tieSide is which way a tie arcs: what was asked for where anything was,
@@ -1394,6 +1383,8 @@ func (e *engraver) drawTieOrSlur(from *openSpan, toX, toY, lift float64, slur, c
 	// A tie joins two noteheads of one pitch: it is short, flat, and has
 	// nothing between its ends to clear. A slur covers a phrase and is
 	// placed against what that phrase does — see fitSlur.
+	sp := e.opt.Spacings
+	tieArch := riseFor(span, sp.TieRise, sp.TieRatio)
 	cy := (y1+y2)/2 + dir*tieArch*2
 	if lid := span * archPerWidth; tieArch > lid {
 		cy = (y1+y2)/2 + dir*lid*2
@@ -1422,11 +1413,23 @@ func (e *engraver) drawTieOrSlur(from *openSpan, toX, toY, lift float64, slur, c
 		// placed against can leave this one out.
 		e.noteSlur(len(e.lay.Curves))
 	}
+	// Its weight, and how level its middle is. A slur and a tie are each
+	// their own: the font says how heavy each is at the middle and how
+	// fine at the tips, and a grace note's little curve is a plain arc.
+	d := e.opt.Defaults
+	mid, end, limit := d.TieMidpointThickness, d.TieEndpointThickness, sp.TieRise
+	if slur {
+		mid, end, limit = d.SlurMidpointThickness, d.SlurEndpointThickness, sp.SlurRise
+	}
+	flat := 0.0
+	if !from.grace {
+		flat = flatFor(span, limit) * sp.SlurShoulder
+	}
 	e.lay.Curves = append(e.lay.Curves, Curve{
 		X1: from.x, Y1: y1,
 		CX: (from.x + toX) / 2, CY: cy,
 		X2: toX, Y2: y2,
-		Thickness: e.opt.Defaults.StaffLineThickness * 1.6,
+		Thickness: mid, End: end, Flat: flat,
 	})
 
 	// Where it ended up, so the editor can let it be clicked. Only here is
@@ -1440,6 +1443,7 @@ func (e *engraver) drawTieOrSlur(from *openSpan, toX, toY, lift float64, slur, c
 		Part: from.part, Measure: from.measure,
 		From: from.ref, To: from.toRef, Step: from.step, Kind: kind,
 		X1: from.x, Y1: y1, CX: (from.x + toX) / 2, CY: cy, X2: toX, Y2: y2,
+		Flat: flat,
 	})
 	if !complete {
 		// A piece of a curve that is still running. It is on the page and
@@ -1802,10 +1806,8 @@ func (e *engraver) slurShoulder(a, b, y, dir float64) float64 {
 // slurArchFor is the arch a slur of this width starts with, before the
 // music under it has had its say.
 func (e *engraver) slurArchFor(span float64) float64 {
-	arch := slurArch + span*slurArchPerSpace
-	if arch > slurArchMax {
-		arch = slurArchMax
-	}
+	sp := e.opt.Spacings
+	arch := riseFor(span, sp.SlurRise, sp.SlurRatio)
 	// An arc is only an arc while it is wider than it is tall. The stub a
 	// tie leaves at a line break is barely wider than a notehead, and
 	// rising its full height over that reads as a caret stabbing the note
@@ -1814,6 +1816,46 @@ func (e *engraver) slurArchFor(span float64) float64 {
 		arch = lid
 	}
 	return arch
+}
+
+// riseFor is how far the middle of a curve of this length stands off the
+// line between its ends: ratio of its length while it is short, and never
+// more than limit however long it gets.
+//
+// The arctangent is the shape of that sentence and nothing cleverer — it
+// climbs at ratio from nothing and levels off at limit — and it is the rule
+// LilyPond sets its slurs by, which is where these proportions were read
+// from. A height that went on growing with the length, as this one did,
+// puts a dome over any phrase long enough.
+func riseFor(span, limit, ratio float64) float64 {
+	if span <= 0 || limit <= 0 || ratio <= 0 {
+		return 0
+	}
+	return limit * 2 / math.Pi * math.Atan(math.Pi*ratio*span/(2*limit))
+}
+
+// flatFor is how far the shoulders of a curve of this length are pushed
+// out, for one that rises at most limit: nothing for a short curve, which
+// is an arc, and more as it lengthens, so that the turn down to the note
+// at each end stays about as wide as the curve is high and the rest of it
+// runs level. See Curve.Flat.
+func flatFor(span, limit float64) float64 {
+	if span <= 0 || limit <= 0 {
+		return 0
+	}
+	// The curve is pulled towards two points this far in from its ends:
+	// a third of its length for a parabola, and never more than about
+	// twice its greatest height.
+	reach := 2 * limit * 4 / 3
+	in := reach * 2 / math.Pi * math.Atan(math.Pi*span/(3.1*2*reach)) / span
+	flat := 1 - 3*in
+	switch {
+	case flat < 0:
+		return 0
+	case flat > 0.85:
+		return 0.85
+	}
+	return flat
 }
 
 // archOver is the control point that clears everything under the curve,

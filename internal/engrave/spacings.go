@@ -92,6 +92,31 @@ type Spacings struct {
 	VoltaHook float64
 	VoltaGap  float64
 
+	// How a slur and a tie are shaped.
+	//
+	// SlurRise is the most the middle of a slur stands off the line between
+	// its ends, however long it is, and SlurRatio how quickly it gets there:
+	// the share of its own length a short slur rises by. A slur's height
+	// grows with its length and then stops growing — a phrase of four bars
+	// is not arched four times as high as a phrase of one. TieRise and
+	// TieRatio are the same two for a tie, which is lower and flatter:
+	// it joins two noteheads and has nothing to go over.
+	//
+	// SlurShoulder is how level the middle of a long slur is kept: nothing
+	// for the plain arc, one for the shape an engraver cuts, which runs
+	// level over the phrase and turns down to its notes at the ends.
+	//
+	// TieLift is how far above or below the middle of its notehead a tie's
+	// end stands, and TieRoom the least length a tie is given: the room
+	// kept between a note and the one it is tied to.
+	SlurRise     float64
+	SlurRatio    float64
+	SlurShoulder float64
+	TieRise      float64
+	TieRatio     float64
+	TieLift      float64
+	TieRoom      float64
+
 	// Margin is the blank border around the music.
 	Margin float64
 
@@ -162,8 +187,21 @@ func DefaultSpacings() Spacings {
 		// staves actually needs.
 		VoltaHook: 1.6,
 		VoltaGap:  0.8,
-		StaffGap:  7,
-		SystemGap: 5,
+
+		// Measured against LilyPond's setting of the same pages, which is
+		// the nearest thing to hand to an engraver's eye: a slur of ten
+		// spaces stands a little over one space off its ends there and one
+		// of thirty not a space and a half. These stood at two and at
+		// three, as parabolas, and read as domes over the staff.
+		SlurRise:     1.8,
+		SlurRatio:    0.19,
+		SlurShoulder: 1,
+		TieRise:      0.75,
+		TieRatio:     0.25,
+		TieLift:      0.45,
+		TieRoom:      1.6,
+		StaffGap:     7,
+		SystemGap:    5,
 
 		Margin: 4,
 	}

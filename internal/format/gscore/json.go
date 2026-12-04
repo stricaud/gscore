@@ -82,6 +82,9 @@ type scoreDoc struct {
 	Tags []string `json:"tags,omitempty"`
 
 	Engraving map[string]float64 `json:"engraving,omitempty"`
+	// EngravingProfile is the profile this score is engraved by, by the
+	// name its owner gave it. See model.Score.EngravingProfile.
+	EngravingProfile string `json:"engravingProfile,omitempty"`
 
 	// Page is the paper the score is printed on. Omitted where nothing
 	// was chosen, which is every score written before there was a page
@@ -745,6 +748,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 		}
 		doc.Sheets = append(doc.Sheets, d)
 	}
+	doc.EngravingProfile = s.EngravingProfile
 	if len(s.Engraving) > 0 {
 		doc.Engraving = make(map[string]float64, len(s.Engraving))
 		for k, v := range s.Engraving {
@@ -1177,6 +1181,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 			StaffSpace: p.StaffSpace,
 		}
 	}
+	s.EngravingProfile = doc.EngravingProfile
 	if len(doc.Engraving) > 0 {
 		s.Engraving = make(map[string]float64, len(doc.Engraving))
 		for k, v := range doc.Engraving {

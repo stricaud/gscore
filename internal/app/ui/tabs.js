@@ -48,6 +48,9 @@
   // Every tab: its session, its frame and its place in the strip.
   const tabs = [];
   let active = null;
+  // early is what the application asked for before there was a tab to ask
+  // it of; the first tab to come to the front is given it. See gscoreCommand.
+  const early = [];
   // Tabs being opened, whose session the server already lists: a sync in
   // that moment would give the same score a second tab.
   let opening = 0;
@@ -138,6 +141,8 @@
     if (!tab) return;
     const changed = active !== tab;
     active = tab;
+    // What the application asked for before there was a tab to ask.
+    for (const name of early.splice(0)) window.gscoreCommand(name);
     render();
     try {
       tab.frame.contentWindow?.focus();
@@ -470,8 +475,18 @@
   // The application, talking to whichever tab is in front. A command sent
   // before the editor in it is up waits for it, rather than being lost: a
   // score double-clicked in the Finder arrives as one.
+  //
+  // And one sent before there is a tab at all waits for the first. The
+  // tabs are made once the server has said what is open, which is after
+  // this page has finished loading — and finished loading is when the
+  // application hands over the file it was started with. That command
+  // was dropped here: double-clicking a score started Gscore on an empty
+  // one, and opened the score only where Gscore was running already.
   window.gscoreCommand = (name) => {
-    if (!active) return;
+    if (!active) {
+      early.push(name);
+      return;
+    }
     const w = active.frame.contentWindow;
     if (active.ready && w?.gscoreCommand) w.gscoreCommand(name);
     else active.waiting.push(name);

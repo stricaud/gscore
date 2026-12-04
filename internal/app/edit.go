@@ -3653,7 +3653,19 @@ type clipboard struct {
 	// of one sitting among the notes of the other — "I copied bar 23 in 24
 	// as they are the same, however the output was different".
 	where []clipAt
+	// clefs is the change of clef at the head of a bar that was copied
+	// whole, by the bar of the copy and the staff of it.
+	//
+	// A bar copied from its first note to its last is copied with the sign
+	// it opens with: the bass clef a passage drops into is part of the
+	// passage. Without it eight bars copied across a change of clef landed
+	// as eight bars in one clef, the second half of them read against the
+	// wrong one — "I made a selection but the key has not been captured".
+	clefs map[clipBar]model.Clef
 }
+
+// clipBar is one bar of one staff of a copy.
+type clipBar struct{ bar, staff int }
 
 // clipAt is where one copied element stood: which bar of the copy, counting
 // from nought at the first, which line of music of that bar, and which
@@ -3749,6 +3761,9 @@ func (a *App) handleCopy(w http.ResponseWriter, r *http.Request) {
 
 	var out []model.Element
 	var where []clipAt
+	// How much of each bar was picked up, to know which were picked up whole.
+	type barOf struct{ part, measure int }
+	taken := map[barOf]int{}
 	for _, t := range targets {
 		_, m, err := a.locate(t.part, t.measure)
 		if err != nil {
@@ -3758,6 +3773,7 @@ func (a *App) handleCopy(w http.ResponseWriter, r *http.Request) {
 		if t.index < 0 || t.index >= len(v.Elements) {
 			continue
 		}
+		taken[barOf{t.part, t.measure}]++
 		// A barline crossed is a barline remembered, and so is the line of
 		// music each note stood on and the staff. See clipboard.where.
 		out = append(out, cloneElement(v.Elements[t.index]))
@@ -3769,6 +3785,24 @@ func (a *App) handleCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	clip := clipboard{elements: out, where: where}
+	// The clef a bar opens with goes with a bar that was taken whole.
+	for b, n := range taken {
+		_, m, err := a.locate(b.part, b.measure)
+		if err != nil || m.Clef == nil {
+			continue
+		}
+		all := 0
+		for _, v := range m.Voices {
+			all += len(v.Elements)
+		}
+		if n < all {
+			continue
+		}
+		if clip.clefs == nil {
+			clip.clefs = map[clipBar]model.Clef{}
+		}
+		clip.clefs[clipBar{barSlot[b.measure], b.part - top}] = *m.Clef
+	}
 	*a.clipboard() = clip
 	a.copiedAt = a.publishClip(&clip)
 	writeJSON(w, map[string]int{
@@ -3839,6 +3873,18 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 	// phrase is moved from one voice to another. A copy of several keeps its
 	// own, because the whole point of it is the lines standing apart.
 	manyVoices := clip.voices() > 1
+
+	// The clef each staff is read in just after the copy lands, as it is
+	// now: a copy that changes clef must not leave the music that follows
+	// it to be read in the clef it brought. See pasteClefs.
+	after := measIdx + bars(pieces)
+	clefAfter := map[int]model.Clef{}
+	for at := range clip.clefs {
+		part := partIdx + at.staff
+		if part >= 0 && part < len(a.score.Parts) && after < len(a.score.Parts[part].Measures) {
+			clefAfter[part] = a.score.Parts[part].ClefAt(after)
+		}
+	}
 
 	pasted := 0
 	var last model.Element
@@ -3919,6 +3965,8 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	pasteClefs(clip, parts, partIdx, measIdx, after, clefAfter)
+
 	// What no longer fits a bar moves into the next one, as when writing.
 	// Every line of music that was written to: a line overflows on its own,
 	// and the others are no more pushed along by it than the staff below is.
@@ -3940,6 +3988,57 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 		out["skipped"] = skipped
 	}
 	writeJSON(w, out)
+}
+
+// pasteClefs writes the changes of clef a copy carries at the heads of the
+// bars it landed in, and puts back, at the bar after it, the clef the music
+// there was being read in.
+//
+// A change is written where it is one: a bar pasted into a passage already
+// in that clef opens with no sign. And the copy's clef ends with the copy —
+// four bars of bass clef pasted into a treble staff are four bars of bass
+// clef, not the rest of the piece.
+func pasteClefs(clip *clipboard, parts map[int]*model.Part, partIdx, measIdx, after int,
+	clefAfter map[int]model.Clef) {
+
+	if len(clip.clefs) == 0 {
+		return
+	}
+	// Down each staff in bar order, so that each sign is judged against
+	// the clef the bars before it leave.
+	var where []clipBar
+	for at := range clip.clefs {
+		where = append(where, at)
+	}
+	sort.Slice(where, func(i, j int) bool {
+		if where[i].staff != where[j].staff {
+			return where[i].staff < where[j].staff
+		}
+		return where[i].bar < where[j].bar
+	})
+	for _, at := range where {
+		p := parts[partIdx+at.staff]
+		bar := measIdx + at.bar
+		if p == nil || bar < 0 || bar >= len(p.Measures) {
+			continue // that staff of the copy had nowhere to go
+		}
+		clef := clip.clefs[at]
+		m := p.Measures[bar]
+		m.Clef = nil
+		if p.ClefAt(bar) != clef {
+			m.Clef = &clef
+		}
+	}
+	for part, was := range clefAfter {
+		p := parts[part]
+		if p == nil || after >= len(p.Measures) {
+			continue
+		}
+		if p.ClefAt(after) != was {
+			back := was
+			p.Measures[after].Clef = &back
+		}
+	}
 }
 
 // bars is how many bars a copy was laid out over.

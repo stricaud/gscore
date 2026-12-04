@@ -408,3 +408,112 @@ func TestAStaffWithNothingUnderItTakesWhatFits(t *testing.T) {
 		t.Errorf("the bottom staff got %s, not the top staff's first note", n.Pitch.String())
 	}
 }
+
+/*
+ * A bar copied whole is copied with the clef it opens with.
+ *
+ * Bars picked up across a change of clef — a passage that drops into the
+ * bass clef — came back as notes only, read in whatever clef stood where
+ * they were put: "I made a selection but the key has not been captured".
+ */
+
+// clefsWritten is the change of clef at the head of each bar of the first
+// staff, "-" where there is none.
+func clefsWritten(h *harness) string {
+	h.t.Helper()
+	var out []string
+	for _, m := range h.app.score.Parts[0].Measures {
+		if m.Clef == nil {
+			out = append(out, "-")
+			continue
+		}
+		out = append(out, m.Clef.String())
+	}
+	return strings.Join(out, " ")
+}
+
+func TestABarCopiedWholeBringsItsClef(t *testing.T) {
+	h := newHarness(t)
+	barsOfQuarters(h, 6)
+	// Bar two drops into the bass clef and bar three comes back out of it.
+	bass, treble := model.Bass, model.Treble
+	h.app.score.Parts[0].Measures[1].Clef = &bass
+	h.app.score.Parts[0].Measures[2].Clef = &treble
+
+	// Bars one and two, whole, over bars four and five.
+	h.post("/api/copy?sel=0:0:0,0:0:1,0:0:2,0:0:3,0:1:0,0:1:1,0:1:2,0:1:3")
+	h.post("/api/paste?part=0&measure=3&at=0")
+
+	// Bar five opens in the bass clef as the copy's second bar does, and
+	// bar six, which nothing was pasted into, is given back the clef it
+	// was being read in.
+	if got, want := clefsWritten(h), "- bass treble - bass treble"; got != want {
+		t.Fatalf("the clefs at the heads of the bars are %q, want %q (in force: %v)",
+			got, want, h.app.score.Parts[0].Clefs())
+	}
+}
+
+// The clef the copy brings ends with the copy: pasted into a passage in
+// another clef, the music after it is read as it was.
+func TestTheCopysClefEndsWithTheCopy(t *testing.T) {
+	h := newHarness(t)
+	barsOfQuarters(h, 6)
+	bass := model.Bass
+	h.app.score.Parts[0].Measures[5].Clef = &bass
+	was := h.app.score.Parts[0].Clefs()
+
+	// The bass-clef bar, pasted over bar two of a treble passage.
+	h.post("/api/copy?sel=0:5:0,0:5:1,0:5:2,0:5:3")
+	h.post("/api/paste?part=0&measure=1&at=0")
+
+	now := h.app.score.Parts[0].Clefs()
+	if now[1] != model.Bass {
+		t.Errorf("the bar pasted is read in %v, want the bass clef it was copied with", now[1])
+	}
+	for _, bar := range []int{0, 2, 3, 4, 5} {
+		if now[bar] != was[bar] {
+			t.Errorf("bar %d is read in %v after the paste and was in %v", bar+1, now[bar], was[bar])
+		}
+	}
+	// Pasted where the music is already in that clef, it writes no sign.
+	h.post("/api/paste?part=0&measure=5&at=0")
+	if got := clefsWritten(h); !strings.HasSuffix(got, " bass") || strings.Count(got, "bass") != 2 {
+		t.Errorf("after pasting it over itself the signs are %q", got)
+	}
+}
+
+// Part of a bar is notes, and brings no clef: the sign belongs to the bar.
+func TestPartOfABarBringsNoClef(t *testing.T) {
+	h := newHarness(t)
+	barsOfQuarters(h, 4)
+	bass := model.Bass
+	h.app.score.Parts[0].Measures[1].Clef = &bass
+
+	h.post("/api/copy?sel=0:1:0,0:1:1")
+	h.post("/api/paste?part=0&measure=3&at=0")
+	if got, want := clefsWritten(h), "- bass - -"; got != want {
+		t.Errorf("two notes of a bar brought its clef with them: %q, want %q", got, want)
+	}
+}
+
+// And the clef travels to another gscore with the rest of the copy.
+func TestTheClefTravelsBetweenGscores(t *testing.T) {
+	h := newHarness(t)
+	clip := &clipboard{
+		elements: []model.Element{&model.Note{
+			Pitch: model.Pitch{Step: model.StepC, Octave: 3}, Dur: model.Duration{Num: 1, Den: 1}}},
+		where: []clipAt{{bar: 0}},
+		clefs: map[clipBar]model.Clef{{bar: 0, staff: 0}: model.Bass},
+	}
+	data, err := encodeClip(clip, h.app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := h.app.decodeClip(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := back.clefs[clipBar{0, 0}]; !ok || got != model.Bass {
+		t.Errorf("the clef came across as %v (%v)", got, ok)
+	}
+}

@@ -29,6 +29,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"sort"
 
 	"github.com/stricaud/gscore/internal/format/gscore"
 	"github.com/stricaud/gscore/internal/model"
@@ -48,6 +49,11 @@ type clipDoc struct {
 	Music []byte `json:"music"`
 	// Where is where each of them stood: bar, line of music and staff.
 	Where [][3]int `json:"where"`
+	// Clefs are the changes of clef at the heads of bars copied whole:
+	// bar, staff, and the clef as the model numbers it. Left out by a
+	// gscore that did not copy them, and passed over by one that does not
+	// read them.
+	Clefs [][3]int `json:"clefs,omitempty"`
 }
 
 const clipDocVersion = 1
@@ -107,6 +113,13 @@ func encodeClip(c *clipboard, a *App) ([]byte, error) {
 		}
 		doc.Where = append(doc.Where, [3]int{w.bar, w.voice, w.staff})
 	}
+	for at, clef := range c.clefs {
+		doc.Clefs = append(doc.Clefs, [3]int{at.bar, at.staff, int(clef)})
+	}
+	sort.Slice(doc.Clefs, func(i, j int) bool {
+		return doc.Clefs[i][1] < doc.Clefs[j][1] ||
+			(doc.Clefs[i][1] == doc.Clefs[j][1] && doc.Clefs[i][0] < doc.Clefs[j][0])
+	})
 	return json.Marshal(doc)
 }
 
@@ -135,6 +148,12 @@ func (a *App) decodeClip(data []byte) (*clipboard, error) {
 			w = clipAt{bar: doc.Where[i][0], voice: doc.Where[i][1], staff: doc.Where[i][2]}
 		}
 		clip.where = append(clip.where, w)
+	}
+	for _, c := range doc.Clefs {
+		if clip.clefs == nil {
+			clip.clefs = map[clipBar]model.Clef{}
+		}
+		clip.clefs[clipBar{c[0], c[1]}] = model.Clef(c[2])
 	}
 	if reg != nil && a.symbols != nil {
 		for _, name := range reg.Names() {

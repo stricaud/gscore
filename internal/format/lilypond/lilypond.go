@@ -103,11 +103,15 @@ type writer struct {
 	// number a file stated for itself — it is the engraver's business, and
 	// this is a file rather than a page.
 	marks map[int]string
+	// lengths is how long each bar is: as long as the staff that makes it
+	// longest. See barLengths.
+	lengths []model.Duration
 }
 
 func (e *writer) run() {
 	e.used = map[string]bool{}
 	e.marks = e.s.RehearsalMarks(nil)
+	e.lengths = barLengths(e.s)
 
 	e.line(`\version "%s"`, lilypondVersion)
 	e.line(`%% Written by gscore %s. https://github.com/stricaud/gscore`,
@@ -202,8 +206,8 @@ func (e *writer) music(p *model.Part) {
 	}
 	// A piece that begins mid-bar has to say so, or every bar line after it
 	// is in the wrong place and LilyPond says so once per bar.
-	if d, ok := pickup(p, st.time); ok {
-		e.line("  \\partial %s", lilyDuration(d))
+	if d, ok := e.pickup(st.time); ok {
+		e.line("  \\partial %s", partialLength(d))
 	}
 
 	for mi, m := range p.Measures {
@@ -212,14 +216,6 @@ func (e *writer) music(p *model.Part) {
 	if st.volta {
 		e.line(`  \set Score.repeatCommands = #'((volta #f))`)
 		st.volta, st.endVolta = false, false
-	}
-	// Anything still open at the end is closed here rather than left to
-	// run off the edge of the file.
-	if st.slurs > 0 {
-		e.line("  %% %d slur(s) were left open by the score and are closed here",
-			st.slurs)
-		e.line("  %s", strings.Repeat(")", st.slurs))
-		st.slurs = 0
 	}
 	e.line("  \\bar %s", quote(barStyle(lastBarline(p))))
 }
@@ -268,12 +264,14 @@ func (e *writer) measure(st *state, p *model.Part, m *model.Measure, mi int) {
 	if m.Repeat > 0 {
 		pre = append(pre, fmt.Sprintf("%% bar repeated %d time(s) in gscore", m.Repeat))
 	}
-	// How long this bar actually is. The first bar's shortfall is the
-	// pickup and was declared with \\partial, so it is left alone.
+	// How long this bar actually is — on every staff, not on this one: see
+	// barLengths. The first bar's shortfall is the pickup and was declared
+	// with \\partial, so it is left alone.
 	full := st.time.BarDuration()
-	have := barLength(m)
+	have := e.length(mi)
 	want := full
-	if mi > 0 && have.Num > 0 && have.Cmp(full) != 0 {
+	upbeat := mi == 0 && have.Cmp(full) < 0
+	if have.Num > 0 && have.Cmp(full) != 0 && !upbeat {
 		want = have
 	}
 	if want.Cmp(st.length) != 0 {
@@ -281,8 +279,13 @@ func (e *writer) measure(st *state, p *model.Part, m *model.Measure, mi int) {
 		pre = append(pre, fmt.Sprintf(
 			"\\set Timing.measureLength = #%d/%d", want.Num, want.Den))
 	}
+	// What this staff has to fill: the bar, or the upbeat where it is one.
+	fill := want
+	if upbeat && have.Num > 0 {
+		fill = have
+	}
 
-	body := e.bar(st, p, m, mi)
+	body := e.bar(st, p, m, mi, fill)
 
 	var post []string
 	if m.Ending != nil && m.Ending.Stop && st.volta {
@@ -317,9 +320,14 @@ type state struct {
 	// endVolta says the bracket ended with the bar just written and is to
 	// be cleared at the head of the next one.
 	endVolta bool
-	// slurs is how many are open. A score can hold a slur that ends
-	// without having begun, and a file that wrote it would not compile.
-	slurs int
+	// open is what has been begun and not ended, in each of the voices
+	// LilyPond keeps apart, and cur is the voice being written. last says
+	// the note being written is the last that voice will hold before it
+	// stops, which is where everything still open in it has to end. See
+	// spans.
+	open map[string]*spans
+	cur  *spans
+	last bool
 	// length is how long LilyPond currently believes a bar is. A bar that
 	// does not fill the meter — the half bar either side of a repeat, an
 	// irregular bar somebody wrote on purpose — has to say so, or the bar
@@ -328,27 +336,132 @@ type state struct {
 	length model.Duration
 }
 
-func (e *writer) bar(st *state, p *model.Part, m *model.Measure, mi int) string {
-	if len(m.Voices) == 0 || len(m.Voices[0].Elements) == 0 {
-		return fullBarRest(st.time)
-	}
-	if len(m.Voices) > 1 {
-		// Two voices on one staff: LilyPond writes them in parallel.
-		var parts []string
-		for _, v := range m.Voices {
-			parts = append(parts, e.voice(st, p, v, mi))
-		}
-		return "<< { " + strings.Join(parts, " } \\\\ { ") + " } >>"
-	}
-	return e.voice(st, p, m.Voices[0], mi)
+// spans is what is open in one voice: slurs, a hairpin, a trill's line.
+//
+// LilyPond draws each of these inside the voice it began in, and a bar of
+// two voices is not the voice the bars of one are written in: a slur begun
+// in a single-voice bar cannot end in the upper voice of the next, nor one
+// begun in a second voice end after that voice has stopped. Written as the
+// score has them, such a slur is "unterminated" where it starts and
+// "cannot end" where it stops, and a trill's wavy line runs on to the end
+// of the piece. So they are counted voice by voice: what a voice still has
+// open at its last note is ended there, and an end that arrives in a voice
+// with nothing open is not written.
+type spans struct {
+	slurs   int
+	hairpin bool
+	trill   bool
 }
 
-func (e *writer) voice(st *state, p *model.Part, v *model.Voice, mi int) string {
+// voiceKey names the voice a bar's i-th voice is written in: the staff's
+// own for a bar of one, and "1", "2" and so on for a bar of several, which
+// is what LilyPond calls the voices either side of a \\\\ and what makes
+// them the same voices in the next bar written that way.
+func voiceKey(several bool, i int) string {
+	if !several {
+		return ""
+	}
+	return strconv.Itoa(i + 1)
+}
+
+// goesOn says whether the voice bar mi's i-th voice is written in holds
+// another note after this bar, before it stops: in the bars that follow
+// for as long as they are written the same way and have that voice.
+func goesOn(p *model.Part, mi, i int) bool {
+	several := len(p.Measures[mi].Voices) > 1
+	for next := mi + 1; next < len(p.Measures); next++ {
+		m := p.Measures[next]
+		if (len(m.Voices) > 1) != several {
+			return false
+		}
+		if i >= len(m.Voices) {
+			// A bar of rest keeps the staff's own voice going; a bar of
+			// several voices without this one ends it.
+			if several {
+				return false
+			}
+			continue
+		}
+		if hasNote(m.Voices[i]) {
+			return true
+		}
+		if several && len(m.Voices[i].Elements) == 0 {
+			return false
+		}
+	}
+	return false
+}
+
+func hasNote(v *model.Voice) bool {
+	return lastNote(v) >= 0
+}
+
+// lastNote is where a voice's last note or chord is, or -1.
+func lastNote(v *model.Voice) int {
+	for i := len(v.Elements) - 1; i >= 0; i-- {
+		switch v.Elements[i].(type) {
+		case *model.Note, *model.Chord:
+			return i
+		}
+	}
+	return -1
+}
+
+// bar writes one bar of one staff, filled out to fill: how long the bar is
+// on every staff. A staff whose own music stops short of that — one
+// sixteenth where the staff below has sixteen — is carried to the end of
+// the bar with rests that are not drawn, or it would be that much ahead of
+// the others from there to the end of the piece.
+func (e *writer) bar(st *state, p *model.Part, m *model.Measure, mi int, fill model.Duration) string {
+	if barLength(m).Num == 0 {
+		return fullBarRest(fill)
+	}
+	pad := ""
+	if short := fill.Sub(barLength(m)).Reduced(); short.Num > 0 {
+		var skips []string
+		for _, d := range spell(short) {
+			skips = append(skips, "s"+lilyDuration(d))
+		}
+		pad = strings.Join(skips, " ")
+	}
+	several := len(m.Voices) > 1
+	var parts []string
+	for i, v := range m.Voices {
+		key := voiceKey(several, i)
+		if st.open == nil {
+			st.open = map[string]*spans{}
+		}
+		if st.open[key] == nil {
+			st.open[key] = &spans{}
+		}
+		st.cur = st.open[key]
+		text := e.voice(st, p, v, mi, !goesOn(p, mi, i))
+		if i == 0 && pad != "" {
+			text = strings.TrimSpace(text + " " + pad)
+		}
+		parts = append(parts, text)
+	}
+	if several {
+		// Two voices on one staff: LilyPond writes them in parallel.
+		return "<< { " + strings.Join(parts, " } \\\\ { ") + " } >>"
+	}
+	return parts[0]
+}
+
+// voice writes one voice of a bar. ends says the voice it is written in
+// holds no note after this bar, so what is open in it ends at its last
+// note here.
+func (e *writer) voice(st *state, p *model.Part, v *model.Voice, mi int, ends bool) string {
 	var out []string
 	var open *model.Tuplet
+	final := -1
+	if ends {
+		final = lastNote(v)
+	}
 	for i := 0; i < len(v.Elements); i++ {
 		el := v.Elements[i]
 		mk := marksOf(el)
+		st.last = i == final
 
 		// A tuplet is a group in LilyPond, not a mark on each note, so it
 		// is opened at the first note that carries it and closed after the
@@ -392,6 +505,7 @@ func (e *writer) voice(st *state, p *model.Part, v *model.Voice, mi int) string 
 			}
 		}
 	}
+	st.last = false
 	return strings.Join(out, " ")
 }
 
@@ -493,24 +607,51 @@ func (e *writer) after(st *state, el model.Element, m *model.Marks) string {
 	for _, a := range m.Articulations {
 		b.WriteString(articulation(a))
 	}
-	if m.Trill != nil && m.Trill.Start && m.Trill.Stop {
+	cur := st.cur
+	if cur == nil {
+		cur = &spans{}
+		st.cur = cur
+	}
+	// A trill's line runs to where it is stopped, in the voice it began
+	// in. One that could not be stopped there — its voice has no note
+	// after this one — is the sign alone.
+	startTrill := m.Trill != nil && m.Trill.Start && !m.Trill.Stop
+	stopTrill := m.Trill != nil && m.Trill.Stop && !m.Trill.Start
+	switch {
+	case m.Trill != nil && m.Trill.Start && m.Trill.Stop:
 		b.WriteString("\\trill")
-	} else if m.Trill != nil && m.Trill.Start {
+	case startTrill && st.last:
+		b.WriteString("\\trill")
+		startTrill = false
+	case startTrill:
 		b.WriteString("\\startTrillSpan")
 	}
-	if d := dynamic(m.Dynamic); d != "" {
+	d := dynamic(m.Dynamic)
+	if d != "" {
 		b.WriteString(d)
+		// A dynamic is where a hairpin before it arrives.
+		cur.hairpin = false
 	}
 	if m.Hairpin != nil {
-		switch {
-		case m.Hairpin.Start && m.Hairpin.Kind == model.Crescendo:
-			b.WriteString("\\<")
-		case m.Hairpin.Start && m.Hairpin.Kind == model.Diminuendo:
-			b.WriteString("\\>")
+		// One begun on the last note its voice holds has nowhere to go.
+		if m.Hairpin.Start && (!st.last || m.Hairpin.Stop) {
+			switch m.Hairpin.Kind {
+			case model.Crescendo:
+				b.WriteString("\\<")
+				cur.hairpin = true
+			case model.Diminuendo:
+				b.WriteString("\\>")
+				cur.hairpin = true
+			}
 		}
 		if m.Hairpin.Stop {
 			b.WriteString("\\!")
+			cur.hairpin = false
 		}
+	}
+	if st.last && cur.hairpin {
+		b.WriteString("\\!")
+		cur.hairpin = false
 	}
 	// The one that ends closes before the one that begins opens: a note
 	// that does both is ")(", and "()" is a slur with nothing in it, which
@@ -520,17 +661,30 @@ func (e *writer) after(st *state, el model.Element, m *model.Marks) string {
 	// that ends without having begun — overlapping slurs in the file it
 	// came from, a passage copied out of the middle of one. LilyPond stops
 	// and complains at a stray close; gscore knows there is nothing open
-	// and simply does not write it.
-	if m.SlurStop > 0 && st.slurs > 0 {
+	// and simply does not write it. And counted in the voice being
+	// written: see spans.
+	if m.SlurStop > 0 && cur.slurs > 0 {
 		b.WriteString(")")
-		st.slurs--
+		cur.slurs--
 	}
-	if m.SlurStart > 0 {
+	if m.SlurStart > 0 && !st.last {
 		b.WriteString("(")
-		st.slurs++
+		cur.slurs++
 	}
-	if m.Trill != nil && m.Trill.Stop && !m.Trill.Start {
+	if st.last && cur.slurs > 0 {
+		b.WriteString(strings.Repeat(")", cur.slurs))
+		cur.slurs = 0
+	}
+	if stopTrill && cur.trill {
 		b.WriteString("\\stopTrillSpan")
+		cur.trill = false
+	}
+	if startTrill {
+		cur.trill = true
+	}
+	if st.last && cur.trill && !startTrill {
+		b.WriteString("\\stopTrillSpan")
+		cur.trill = false
 	}
 	for _, t := range m.Texts {
 		side := "^"
@@ -821,8 +975,32 @@ func spell(d model.Duration) []model.Duration {
 	return out
 }
 
-func fullBarRest(t model.TimeSignature) string {
-	return "R" + lilyDuration(t.BarDuration())
+// fullBarRest is a whole bar of silence, of the length the bar is: the
+// meter's, or an irregular bar's own, which is written as a fraction of a
+// whole note where no one note value says it.
+func fullBarRest(d model.Duration) string {
+	d = d.Reduced()
+	if len(spell(d)) == 1 || dotted(d) {
+		return "R" + lilyDuration(d)
+	}
+	return fmt.Sprintf("R1*%d/%d", d.Num, d.Den)
+}
+
+// dotted says a length is one note value with a dot or two: three or
+// seven of the next values down.
+func dotted(d model.Duration) bool {
+	d = d.Reduced()
+	return (d.Num == 3 || d.Num == 7) && d.Den > 1 && d.Den&(d.Den-1) == 0
+}
+
+// partialLength is an upbeat's length as \\partial takes it: a note value,
+// or so many of a small one where no one value says it.
+func partialLength(d model.Duration) string {
+	d = d.Reduced()
+	if len(spell(d)) == 1 || dotted(d) {
+		return lilyDuration(d)
+	}
+	return fmt.Sprintf("%d*%d", d.Den, d.Num)
 }
 
 // pickup is the length of an opening bar that is shorter than the meter
@@ -830,26 +1008,46 @@ func fullBarRest(t model.TimeSignature) string {
 //
 // Only the first bar, and only when it is short: a short bar in the middle
 // of a piece is somebody's mistake or a deliberate irregular bar, and
-// neither is a pickup.
-func pickup(p *model.Part, t model.TimeSignature) (model.Duration, bool) {
-	if len(p.Measures) == 0 {
-		return model.Duration{}, false
-	}
-	have := model.Duration{Num: 0, Den: 1}
-	for _, v := range p.Measures[0].Voices {
-		d := model.Duration{Num: 0, Den: 1}
-		for _, el := range v.Elements {
-			d = d.Add(el.Duration())
-		}
-		if d.Cmp(have) > 0 {
-			have = d
-		}
-		break
-	}
+// neither is a pickup. Measured on every staff, as every bar is.
+func (e *writer) pickup(t model.TimeSignature) (model.Duration, bool) {
+	have := e.length(0)
 	if have.Num == 0 || have.Cmp(t.BarDuration()) >= 0 {
 		return model.Duration{}, false
 	}
-	return have.Reduced(), true
+	return have, true
+}
+
+// length is how long bar mi is, or nothing where no staff has it.
+func (e *writer) length(mi int) model.Duration {
+	if mi < 0 || mi >= len(e.lengths) {
+		return model.Duration{Num: 0, Den: 1}
+	}
+	return e.lengths[mi]
+}
+
+// barLengths is how long each bar of the score is: as long as the staff
+// that makes it longest.
+//
+// The bars of a score are one above the other, so a bar has one length
+// whatever each staff holds of it. Measured staff by staff, a bar the
+// right hand had one sixteenth of and the left hand sixteen was written
+// as a sixteenth on one staff and a whole bar on the other: the right
+// hand was fifteen sixteenths ahead from there to the end, no bar line of
+// one staff stood over a bar line of the other, and LilyPond — which
+// breaks a line only where they do — ran the music off the page.
+func barLengths(s *model.Score) []model.Duration {
+	var out []model.Duration
+	for _, p := range s.Parts {
+		for mi, m := range p.Measures {
+			if mi >= len(out) {
+				out = append(out, model.Duration{Num: 0, Den: 1})
+			}
+			if d := barLength(m); d.Cmp(out[mi]) > 0 {
+				out[mi] = d
+			}
+		}
+	}
+	return out
 }
 
 // barLength is how much music a bar actually holds, which is not always

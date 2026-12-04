@@ -140,17 +140,29 @@ func TestASlurClosesBeforeTheNextOpens(t *testing.T) {
 	}
 }
 
-// A slur the score never closed is closed by the writer: the file has to be
-// valid whatever the model holds.
+// A slur the score never closed is ended by the writer, on the last note
+// the voice holds: the file has to be valid whatever the model holds. It
+// used to be ended on a line of its own after the music, which LilyPond
+// reads as a slur attached to nothing and says so twice.
 func TestAnUnclosedSlurIsClosed(t *testing.T) {
-	a := note(model.StepC, 4, whole)
+	a := note(model.StepC, 4, half)
 	a.SlurStart = 1
-	out := render(t, tune(fourFour, []model.Element{a}))
-	if !strings.Contains(out, "left open") {
-		t.Errorf("nothing was said about the open slur:\n%s", out)
+	out := render(t, tune(fourFour,
+		[]model.Element{a, note(model.StepD, 4, half)},
+		[]model.Element{note(model.StepE, 4, whole)}))
+	if !strings.Contains(out, "c'2( d'2 |") || !strings.Contains(out, "e'1) |") {
+		t.Errorf("the open slur was not ended on the last note:\n%s", out)
 	}
-	if strings.Count(out, "(") != strings.Count(out, ")") {
-		t.Errorf("the slurs do not balance:\n%s", out)
+	if strings.Contains(out, "left open") || strings.Contains(out, "\n  )\n") {
+		t.Errorf("a slur was closed on a line of its own:\n%s", out)
+	}
+	// One begun on the last note there is has nowhere to go, and is not
+	// written at all.
+	only := note(model.StepC, 4, whole)
+	only.SlurStart = 1
+	if out := render(t, tune(fourFour, []model.Element{only})); strings.Contains(out, "(") ||
+		strings.Contains(out, ")") {
+		t.Errorf("a slur with nothing under it was written:\n%s", out)
 	}
 }
 
@@ -498,4 +510,201 @@ func TestAMarkOnEveryStaffIsStillOneMark(t *testing.T) {
 		t.Errorf("the letter is written %d times, want once a staff", n)
 	}
 	compiles(t, src)
+}
+
+/*
+ * Staves that disagree, and voices that stop
+ *
+ * All of it from one score: the first movement of Beethoven's opus 111 as a
+ * page reader left it, which LilyPond drew with three pages running off
+ * the paper and six complaints.
+ */
+
+// twoStaves is a score of two staves from the bars of each, a bar being
+// its voices.
+func twoStaves(upper, lower [][][]model.Element) *model.Score {
+	staff := func(name string, clef model.Clef, bars [][][]model.Element) *model.Part {
+		p := &model.Part{Name: name, Clef: clef, Time: fourFour}
+		for _, voices := range bars {
+			m := &model.Measure{RightBarline: model.BarSingle}
+			for _, els := range voices {
+				m.Voices = append(m.Voices, &model.Voice{Elements: els})
+			}
+			p.Measures = append(p.Measures, m)
+		}
+		return p
+	}
+	return &model.Score{
+		Identity: model.Identity{Title: "Two staves"},
+		Tempo:    model.Tempo{BPM: 60, Unit: quarter},
+		Parts:    []*model.Part{staff("right", model.Treble, upper), staff("left", model.Bass, lower)},
+	}
+}
+
+func notes(step model.Step, octave int, d model.Duration, n int) []model.Element {
+	var out []model.Element
+	for i := 0; i < n; i++ {
+		out = append(out, note(step, octave, d))
+	}
+	return out
+}
+
+// staffOf is one staff's music out of a file: from "name = {" to its "}".
+func staffOf(t *testing.T, out, name string) string {
+	t.Helper()
+	at := strings.Index(out, "\n"+name+" = {")
+	if at < 0 {
+		t.Fatalf("there is no staff called %s:\n%s", name, out)
+	}
+	rest := out[at:]
+	return rest[:strings.Index(rest, "\n}")]
+}
+
+// A bar is as long as the staff that makes it longest, on every staff. One
+// sixteenth in the right hand over sixteen in the left was written as a
+// sixteenth-long bar on one staff and a whole bar on the other: the right
+// hand ran fifteen sixteenths ahead to the end of the piece, no bar line
+// of one staff stood over one of the other, and LilyPond, which breaks a
+// line only where they do, ran the music off the page.
+func TestABarIsAsLongOnEveryStaff(t *testing.T) {
+	sixteenth := model.Duration{Num: 1, Den: 16}
+	s := twoStaves(
+		[][][]model.Element{
+			{{note(model.StepC, 5, whole)}},
+			{{note(model.StepG, 4, sixteenth)}},
+			{{note(model.StepC, 5, whole)}},
+			{}, // nothing at all, under five sixteenths
+			{{note(model.StepC, 5, whole)}},
+		},
+		[][][]model.Element{
+			{{note(model.StepC, 3, whole)}},
+			{notes(model.StepG, 2, sixteenth, 16)},
+			{{note(model.StepC, 3, whole)}},
+			{notes(model.StepG, 2, sixteenth, 5)},
+			{{note(model.StepC, 3, whole)}},
+		})
+	out := render(t, s)
+	right, left := staffOf(t, out, "right"), staffOf(t, out, "left")
+
+	// The short staff is carried to the end of the bar with rests that are
+	// not drawn, and nobody is told the bar is a sixteenth long.
+	if !strings.Contains(right, "g'16 s2 s4 s8 s16 |  % 2") {
+		t.Errorf("the right hand's sixteenth was not carried to the end of the bar:\n%s", right)
+	}
+	if strings.Contains(out, "measureLength = #1/16") {
+		t.Errorf("a bar the left hand fills was called a sixteenth long:\n%s", out)
+	}
+	// A bar that is irregular is irregular on both staves, and a staff with
+	// nothing in it rests for as long as the bar is, not as long as the meter.
+	for name, staff := range map[string]string{"right": right, "left": left} {
+		if strings.Count(staff, "measureLength = #5/16") != 1 || strings.Count(staff, "measureLength = #1/1") != 1 {
+			t.Errorf("the %s hand does not say the fourth bar is five sixteenths, and the fifth a whole one:\n%s", name, staff)
+		}
+	}
+	if !strings.Contains(right, "R1*5/16 |  % 4") {
+		t.Errorf("the empty bar does not rest for five sixteenths:\n%s", right)
+	}
+	compiles(t, out)
+}
+
+// An upbeat is measured on every staff as well.
+func TestAnUpbeatIsTheSameOnEveryStaff(t *testing.T) {
+	s := twoStaves(
+		[][][]model.Element{{{note(model.StepG, 4, eighth)}}, {{note(model.StepC, 5, whole)}}},
+		[][][]model.Element{{{note(model.StepG, 2, quarter)}}, {{note(model.StepC, 3, whole)}}})
+	out := render(t, s)
+	if strings.Count(out, "\\partial 4") != 2 || strings.Contains(out, "\\partial 8") {
+		t.Errorf("the two staves do not begin with the same upbeat:\n%s", out)
+	}
+	if !strings.Contains(staffOf(t, out, "right"), "g'8 s8 |  % 1") {
+		t.Errorf("the shorter upbeat was not filled out:\n%s", out)
+	}
+	compiles(t, out)
+}
+
+// What a voice has open when it stops is ended on its last note. LilyPond
+// draws a slur, a hairpin and a trill's line inside the voice they began
+// in, and the second voice of one bar is gone in a bar written for one.
+func TestWhatAVoiceLeavesOpenEndsWithIt(t *testing.T) {
+	slurred := note(model.StepG, 3, half)
+	slurred.SlurStart = 1
+	swell := note(model.StepE, 4, half)
+	swell.Hairpin = &model.Hairpin{Start: true, Kind: model.Crescendo}
+	lower := func(first *model.Note) []model.Element {
+		return []model.Element{first, note(model.StepA, 3, half)}
+	}
+	s := tune(fourFour, nil, nil, nil, nil)
+	bars := s.Parts[0].Measures
+	bars[0].Voices = []*model.Voice{
+		{Elements: []model.Element{note(model.StepC, 5, whole)}}, {Elements: lower(slurred)}}
+	bars[1].Voices = []*model.Voice{{Elements: []model.Element{note(model.StepD, 5, whole)}}}
+	bars[2].Voices = []*model.Voice{
+		{Elements: []model.Element{note(model.StepC, 5, whole)}}, {Elements: lower(swell)}}
+	stop := note(model.StepE, 5, whole)
+	stop.SlurStop = 1
+	stop.Hairpin = &model.Hairpin{Stop: true}
+	bars[3].Voices = []*model.Voice{{Elements: []model.Element{stop}}}
+
+	out := render(t, s)
+	if !strings.Contains(out, "{ g2( a2) }") {
+		t.Errorf("the slur begun in the second voice was not ended in it:\n%s", out)
+	}
+	if !strings.Contains(out, "{ e'2\\< a2\\! }") {
+		t.Errorf("the crescendo begun in the second voice was not ended in it:\n%s", out)
+	}
+	// And the end the score has, in a voice where nothing is open, is not
+	// written: a slur cannot end where it never began.
+	if strings.Contains(out, "e''1)") || strings.Contains(out, "\n  )") {
+		t.Errorf("a slur was ended in a voice it did not begin in:\n%s", out)
+	}
+	compiles(t, out)
+}
+
+// The same voice in the next bar is the same voice: a slur over a bar line
+// between two bars of two voices is one slur, as it always was.
+func TestASlurGoesOnWhereItsVoiceDoes(t *testing.T) {
+	a := note(model.StepG, 3, whole)
+	a.SlurStart = 1
+	b := note(model.StepA, 3, whole)
+	b.SlurStop = 1
+	s := tune(fourFour, nil, nil)
+	bars := s.Parts[0].Measures
+	bars[0].Voices = []*model.Voice{{Elements: []model.Element{note(model.StepC, 5, whole)}}, {Elements: []model.Element{a}}}
+	bars[1].Voices = []*model.Voice{{Elements: []model.Element{note(model.StepD, 5, whole)}}, {Elements: []model.Element{b}}}
+	out := render(t, s)
+	if !strings.Contains(out, "{ g1( }") || !strings.Contains(out, "{ a1) }") {
+		t.Errorf("a slur across two bars of the same voice was cut:\n%s", out)
+	}
+	compiles(t, out)
+}
+
+// A trill's line that would have to be stopped in another voice is the
+// sign alone. Begun in a bar of one voice and stopped in the upper voice
+// of the next, it was never stopped at all and ran to the end of the piece.
+func TestATrillThatCannotBeStoppedIsTheSign(t *testing.T) {
+	tr := note(model.StepE, 3, half)
+	tr.Trill = &model.Trill{Start: true}
+	end := note(model.StepF, 2, half)
+	end.Trill = &model.Trill{Stop: true}
+	s := tune(fourFour, []model.Element{note(model.StepF, 3, half), tr}, nil)
+	s.Parts[0].Measures[1].Voices = []*model.Voice{
+		{Elements: []model.Element{end, note(model.StepE, 2, half)}},
+		{Elements: []model.Element{note(model.StepF, 3, whole)}}}
+	out := render(t, s)
+	if !strings.Contains(out, "e2\\trill |") || strings.Contains(out, "TrillSpan") {
+		t.Errorf("the trill was not written as the sign alone:\n%s", out)
+	}
+	compiles(t, out)
+}
+
+// A bar whose first voice holds nothing still has the music of the others.
+// It was written as a bar of rest, and a bar of sixteenths was lost.
+func TestABarWithAnEmptyFirstVoiceKeepsItsMusic(t *testing.T) {
+	s := tune(fourFour, nil)
+	s.Parts[0].Measures[0].Voices = []*model.Voice{{}, {Elements: notes(model.StepG, 4, quarter, 4)}}
+	out := render(t, s)
+	if !strings.Contains(out, "g'4 g'4 g'4 g'4") || strings.Contains(out, "R1") {
+		t.Errorf("the second voice's bar was written as a rest:\n%s", out)
+	}
+	compiles(t, out)
 }

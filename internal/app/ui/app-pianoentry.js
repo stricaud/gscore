@@ -64,12 +64,71 @@ const midiIn = {
 // midiSupported says whether this build can listen at all.
 //
 // Web MIDI is in Chrome, Edge and Opera, and not in Safari — which is what
-// the macOS application is built on. So the menu entry says why rather
-// than failing silently when it is clicked.
+// the macOS application is built on. The application reads the keyboards
+// itself instead, through the Mac's own MIDI, and hands what is played to
+// the page: see nativeMidi. Anywhere with neither, the menu entry says why
+// rather than failing silently when it is clicked.
 function midiSupported() {
+  return nativeMidi() || webMidi();
+}
+
+function webMidi() {
   return typeof navigator !== "undefined" &&
     typeof navigator.requestMIDIAccess === "function";
 }
+
+/*
+ * The keyboards as the Mac application reads them.
+ *
+ * WebKit has no Web MIDI, so inside the application the keyboards are
+ * CoreMIDI's: the page asks for the list and is sent it, says which one to
+ * listen to, and is handed every key pressed on it. See MIDI.swift.
+ *
+ * Which keyboard is listened to belongs to the application and not to one
+ * score: the key goes to the score in front, whichever tab that is. So it
+ * is kept by the strip of tabs, where there is one.
+ */
+function nativeMidi() {
+  return !!(window.gscoreNativeMidi || (tabsHost && tabsHost.nativeMidi));
+}
+
+// nativeSources asks the application which keyboards there are, and waits
+// a moment for the answer.
+function nativeSources() {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      midiIn.waiting = null;
+      resolve([]);
+    }, 2000);
+    midiIn.waiting = (list) => {
+      clearTimeout(timer);
+      midiIn.waiting = null;
+      resolve(list);
+    };
+    postToApplication("midi-sources");
+  });
+}
+
+// listeningTo is the keyboard being listened to, or null.
+function listeningTo() {
+  if (nativeMidi() && tabsHost && "midiPort" in tabsHost) return tabsHost.midiPort || null;
+  return midiIn.portId;
+}
+
+// What the application sends: the list of keyboards, and a key pressed.
+window.gscoreMidiSources = (list) => {
+  const sources = Array.isArray(list) ? list : [];
+  midiIn.sources = sources;
+  if (midiIn.waiting) midiIn.waiting(sources);
+  // The one being listened to has gone: said, as a keyboard unplugged
+  // from Web MIDI is.
+  const on = listeningTo();
+  if (on && !sources.some((s) => s.id === on)) status("The MIDI keyboard was unplugged");
+};
+window.gscoreMidiIn = (note, velocity) => {
+  if (!listeningTo() || !velocity) return;
+  playedNote(Number(note));
+};
 
 // openMidi asks for the keyboards and remembers what it was given.
 async function openMidi() {
@@ -253,8 +312,12 @@ async function writePlayedNote(note, at, join) {
 // midiDialog offers the keyboards that are plugged in.
 async function midiDialog() {
   if (!midiSupported()) {
-    status("This build cannot reach a MIDI keyboard — " +
-           "open gscore in Chrome, Edge or Opera to play one in");
+    status("This window cannot reach a MIDI keyboard — " +
+           "use the Gscore application, or open gscore in Chrome, Edge or Opera");
+    return;
+  }
+  if (nativeMidi()) {
+    await nativeMidiDialog();
     return;
   }
   let access = null;
@@ -290,11 +353,40 @@ async function midiDialog() {
   status(port ? "Listening to " + port.name : "Not listening to any keyboard");
 }
 
+// nativeMidiDialog is midiDialog inside the Mac application: the same
+// question, about the keyboards the application can see.
+async function nativeMidiDialog() {
+  const sources = await nativeSources();
+  if (!sources.length) {
+    status("No MIDI keyboard is plugged in");
+    return;
+  }
+  const chosen = await ask({
+    title: "MIDI keyboard",
+    note: "A key pressed writes a note where the cursor is, with the " +
+          "length the toolbar is holding. Keys pressed together are a chord.",
+    label: "Listen to",
+    options: [{ value: "", label: "none — do not listen" }].concat(
+      sources.map((s) => ({
+        value: s.id,
+        label: s.name + (s.manufacturer && !s.name.includes(s.manufacturer)
+          ? " — " + s.manufacturer : ""),
+      }))),
+    value: listeningTo() || "",
+  });
+  if (chosen === null) return;
+  midiIn.portId = chosen || null;
+  midiIn.chord = null;
+  postToApplication("midi-listen:" + (chosen || ""));
+  const source = sources.find((s) => s.id === chosen);
+  status(source ? "Listening to " + source.name : "Not listening to any keyboard");
+}
+
 // midiTick is the mark beside the menu entry, so the menu says whether
 // anything is being listened to.
 function midiTick() {
   const el = $("#midi-tick");
-  if (el) el.textContent = midiIn.portId ? "\u2713" : "";
+  if (el) el.textContent = listeningTo() ? "\u2713" : "";
 }
 
 /* ---------- singing or whistling the music in ---------- */

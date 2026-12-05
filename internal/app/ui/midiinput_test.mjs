@@ -179,8 +179,9 @@ test("a build that cannot listen says so", () => {
   const body = grab("midiDialog");
   assert.match(body, /midiSupported\(\)/);
   assert.match(body, /Chrome, Edge or Opera/);
-  const probe = grab("midiSupported");
-  assert.match(probe, /navigator\.requestMIDIAccess/);
+  // Web MIDI, or the application's own keyboards: see nativemidi_test.
+  assert.match(grab("midiSupported"), /nativeMidi\(\) \|\| webMidi\(\)/);
+  assert.match(grab("webMidi"), /navigator\.requestMIDIAccess/);
 });
 
 test("sysex is not asked for", () => {

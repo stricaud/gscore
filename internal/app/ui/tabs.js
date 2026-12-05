@@ -94,6 +94,8 @@
   // early is what the application asked for before there was a tab to ask
   // it of; the first tab to come to the front is given it. See gscoreCommand.
   const early = [];
+  // The MIDI keyboard the application is listening to, by its id, or "".
+  let midiPort = "";
   // Tabs being opened, whose session the server already lists: a sync in
   // that moment would give the same score a second tab.
   let opening = 0;
@@ -493,6 +495,10 @@
   // What the editor in a tab asks of this page.
   window.gscoreTabs = {
     get nativeMenu() { return !!window.gscoreNativeMenu; },
+    // The application reads MIDI keyboards itself: see MIDI.swift.
+    get nativeMidi() { return !!window.gscoreNativeMidi; },
+    // Which keyboard it is listening to, for whichever score is in front.
+    get midiPort() { return midiPort; },
     get nativePrint() { return !!window.gscoreNativePrint; },
 
     // route says where a command that brings a score in should run:
@@ -590,7 +596,20 @@
     // native passes on something only the application can do, such as
     // printing, from the tab in front.
     native(win, message) {
-      if (tabOf(win) === active) native(message);
+      if (tabOf(win) !== active) return;
+      if (message.startsWith("midi-listen:")) {
+        midiPort = message.slice("midi-listen:".length);
+        // Every score's menu says whether a keyboard is listened to,
+        // since it is listened to for all of them.
+        for (const t of tabs) {
+          try {
+            t.frame.contentWindow?.midiTick?.();
+          } catch (_) {
+            /* not loaded yet, and will ask when it is */
+          }
+        }
+      }
+      native(message);
     },
 
     // renamed has every tab say again what it is called: several of them
@@ -648,6 +667,25 @@
     const w = active.frame.contentWindow;
     if (active.ready && w?.gscoreCommand) w.gscoreCommand(name);
     else active.waiting.push(name);
+  };
+  // What the application's MIDI sends: a key pressed goes to the score in
+  // front, and the list of keyboards to every score, since whichever asked
+  // is waiting for it.
+  window.gscoreMidiIn = (note, velocity) => {
+    try {
+      active?.frame.contentWindow?.gscoreMidiIn?.(note, velocity);
+    } catch (_) {
+      /* not loaded yet */
+    }
+  };
+  window.gscoreMidiSources = (list) => {
+    for (const t of tabs) {
+      try {
+        t.frame.contentWindow?.gscoreMidiSources?.(list);
+      } catch (_) {
+        /* not loaded yet */
+      }
+    }
   };
   window.gscoreMenuTree = () => {
     try {

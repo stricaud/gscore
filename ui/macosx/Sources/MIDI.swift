@@ -126,11 +126,15 @@ final class MIDIIn {
         }
     }
 
+    /// The bytes of one packet, read where they are: a packet can be longer
+    /// than the 256 bytes its struct declares, the rest following on.
     private static func bytes(of packet: UnsafePointer<MIDIPacket>) -> [UInt8] {
         let count = Int(packet.pointee.length)
-        return withUnsafeBytes(of: packet.pointee.data) { raw in
-            Array(raw.prefix(min(count, raw.count)))
+        guard count > 0, let offset = MemoryLayout<MIDIPacket>.offset(of: \.data) else {
+            return []
         }
+        let start = UnsafeRawPointer(packet).advanced(by: offset)
+        return Array(UnsafeRawBufferPointer(start: start, count: count))
     }
 
     private static func uniqueID(of object: MIDIObjectRef) -> MIDIUniqueID {

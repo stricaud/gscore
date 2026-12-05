@@ -1011,6 +1011,9 @@ async function loadInfo() {
   $$("[data-needs-instruments]").forEach((el) => (el.hidden = !canSound()));
   // What is about tabs is offered where there are tabs.
   $$("[data-needs-tabs]").forEach((el) => (el.hidden = !(tabsHost && tabsHost.sync)));
+  // Whether a keyboard is being listened to is the application's, and may
+  // have been said in another tab.
+  midiTick();
   // And the things that need a disk with the person's own files on it.
   $$("[data-needs-files]").forEach((el) => (el.hidden = !i.local));
   // And the assistant, which exists only when gscore was started with it.

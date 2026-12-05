@@ -32,6 +32,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate,
     /// has to wait, and dropping it would mean double-clicking a score
     /// sometimes opened an empty one.
     private var pending: String?
+    /// The MIDI keyboards, read through CoreMIDI because WebKit cannot: see
+    /// MIDI.swift.
+    private let midi = MIDIIn()
 
     func applicationDidFinishLaunching(_ note: Notification) {
         guard let url = Engine.start() else {
@@ -60,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         // all in here. Told this, it hands the job over instead. See
         // Printing.
         config.userContentController.addUserScript(WKUserScript(
-            source: "window.gscoreNativeMenu = true; window.gscoreNativePrint = true;",
+            source: "window.gscoreNativeMenu = true; window.gscoreNativePrint = true; window.gscoreNativeMidi = true;",
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true))
 
@@ -135,7 +138,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate,
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
+        // A key pressed on the keyboard listened to, handed to the score in
+        // front; and the list of keyboards, sent again when it changes.
+        midi.onNote = { [weak self] note, velocity in
+            self?.call("window.gscoreMidiIn && window.gscoreMidiIn(\(note), \(velocity))")
+        }
+        midi.onChange = { [weak self] in self?.sendMidiSources() }
+
         web.load(URLRequest(url: url))
+    }
+
+    /// The keyboards there are, to the page.
+    private func sendMidiSources() {
+        guard let json = try? JSONSerialization.data(withJSONObject: midi.sources()),
+              let text = String(data: json, encoding: .utf8) else { return }
+        call("window.gscoreMidiSources && window.gscoreMidiSources(\(text))")
+    }
+
+    /// Runs a line of script in the page, once there is a page to run it in.
+    private func call(_ script: String) {
+        guard ready else { return }
+        web.evaluateJavaScript(script)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool {
@@ -241,6 +264,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             // Once: the page is up and talking, so there is nothing to wait
             // for and nothing to retry.
             rebuildMenus(tries: 1)
+        case "midi-sources":
+            // The page asking which keyboards there are.
+            sendMidiSources()
+        case let what where what.hasPrefix("midi-listen:"):
+            // Which one to listen to; nothing after the colon is none.
+            let id = String(what.dropFirst("midi-listen:".count))
+            midi.listen(to: id.isEmpty ? nil : id)
         case "close-window":
             // Command-W with one tab left. A tab is the page's to close and
             // it closes its own; the last of them is the window, which is

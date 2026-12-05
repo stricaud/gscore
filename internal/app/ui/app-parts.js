@@ -605,15 +605,266 @@ function movementTabs() {
 // movementsOpened is which file's movements the tab strip has been told
 // about, so that it is told once.
 let movementsOpened = "";
+// And whether the question about a file's movements is being asked.
+let movementsAsking = false;
 
 // tellMovements has the tab strip find the other movements of the file this
 // score is one of. They are scores of their own on the server by the time
 // this one says it is a movement; the strip has only to look.
+//
+// And where the score holds several movements one under another and nobody
+// has said how they want them — a file named when gscore was started, which
+// no opening here had the chance to ask about — it asks.
 function tellMovements(i) {
-  if (!i.movement || !tabsHost || !tabsHost.sync) return;
+  if (!tabsHost || !tabsHost.sync) return;
+  if (i.splittable && !movementsAsking) {
+    movementsAsking = true;
+    void chooseMovements(i.splittable).then(async (split) => {
+      movementsAsking = false;
+      if (split) await reopen();
+    });
+    return;
+  }
+  if (!i.movement) return;
   if (movementsOpened === i.filename) return;
   movementsOpened = i.filename;
   void tabsHost.sync();
+}
+
+/* ---------- the movements of a work ---------- */
+
+// A file of several movements can be shown two ways: each in a tab of its
+// own, or one under another in one tab, the way a book of tunes is. Which,
+// is asked when such a file is opened, until somebody says they always
+// want the one or the other — and File ▸ Movements of a work is where that
+// is changed, back to being asked included.
+
+// settleMovements is what an opening does about them, between the core
+// having read the file and the page drawing it: before, so that fourteen
+// movements are not drawn down one page only to be taken apart.
+async function settleMovements(d) {
+  if (!d || !d.splittable || !tabsHost || !tabsHost.sync) return;
+  await chooseMovements(d.splittable);
+}
+
+// chooseMovements settles how n movements are shown, asking where that is
+// the setting, and says whether they went into tabs.
+async function chooseMovements(n) {
+  let how = state.movementsOpen || "ask";
+  if (how === "ask") {
+    const got = await askMovements(n);
+    how = got.how;
+    if (got.keep) await setMovementsOpen(how);
+  }
+  try {
+    await fetch("/api/movements?how=" + how, { method: "POST" });
+  } catch (_) {
+    return false; // they are one under another, which is how they were read
+  }
+  return how === "tabs";
+}
+
+// askMovements puts the question. Closed without an answer, the movements
+// stay as they were read: one under another, and nothing remembered.
+function askMovements(n) {
+  const dlg = $("#movements-ask");
+  $("#movements-ask-title").textContent =
+    t("This file holds {n} movements").replace("{n}", String(n));
+  const keep = $("#movements-ask-keep");
+  keep.checked = false;
+  dlg.querySelector('input[value="tabs"]').checked = true;
+  return new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      if (dlg.returnValue !== "ok") {
+        resolve({ how: "together", keep: false });
+        return;
+      }
+      const how = dlg.querySelector('input[name="movements-how"]:checked')?.value || "tabs";
+      resolve({ how, keep: keep.checked });
+    };
+    dlg.addEventListener("close", done);
+    dlg.returnValue = "";
+    dlg.showModal();
+  });
+}
+
+// setMovementsOpen keeps the answer for every file after this one.
+async function setMovementsOpen(how) {
+  state.movementsOpen = how;
+  markMovementsOpen();
+  try {
+    await fetch("/api/settings?movements=" + encodeURIComponent(how), { method: "POST" });
+  } catch (_) {
+    /* nothing to keep it on: it holds for this window */
+  }
+  status({
+    ask: "A file of several movements asks how to open them",
+    tabs: "A file of several movements opens each in a tab of its own",
+    together: "A file of several movements opens them one under another",
+  }[how]);
+}
+
+// markMovementsOpen ticks the one in force in File ▸ Movements of a work.
+function markMovementsOpen() {
+  const how = state.movementsOpen || "ask";
+  for (const one of ["ask", "tabs", "together"]) {
+    const tick = $(`[data-action="movements-${one}"] kbd`);
+    if (tick) tick.textContent = one === how ? "✓" : "";
+  }
+}
+
+/* ---------- saving tabs together ---------- */
+
+// togetherRows is the scores open, as the window that saves them together
+// lists them: which are ticked to begin with, and in what order.
+//
+// Ticked are the ones that belong with the score the window was opened
+// from: the other movements of the file it is a movement of, in the order
+// they have there. A score that is nothing to do with them — another file
+// opened in another tab — is listed under them, not ticked, to be added if
+// that is what somebody wants. Where the score in front is no movement of
+// anything, it alone is ticked and the rest are there to choose from.
+function togetherRows(sessions, mine) {
+  const me = sessions.find((s) => s.session === mine) || null;
+  const with_ = (s) => !!me && (s === me ||
+    (!!me.movement && !!s.movement && s.filename === me.filename));
+  const name = (s) => s.movement || s.title ||
+    String(s.filename || "").split("/").pop() || "untitled";
+  const from = (s) => (s.movement ? String(s.filename || "").split("/").pop() : "");
+  const rows = sessions
+    .filter((s) => !(s.default && s.pristine))
+    .map((s) => ({ session: s.session, name: name(s), from: from(s), on: with_(s) }));
+  return [...rows.filter((r) => r.on), ...rows.filter((r) => !r.on)];
+}
+
+// saveTogetherDialog saves the tabs chosen as the movements of one work, in
+// one file, in the order they are put in.
+//
+// It is a thing asked for and not what saving does: Save as, in any one of
+// them, still saves that one as a file of its own.
+async function saveTogetherDialog() {
+  if (!tabsHost) {
+    status("There are no tabs to save together here");
+    return;
+  }
+  let sessions = [];
+  try {
+    sessions = (await (await fetch("/api/sessions")).json()).sessions || [];
+  } catch (_) {
+    status("Could not read what is open");
+    return;
+  }
+  let rows = togetherRows(sessions, tabSession || "default");
+  if (rows.length < 2) {
+    status("There is one score open: open the others in tabs, then save them together");
+    return;
+  }
+  const dlg = $("#together");
+  const list = $("#together-list");
+  const said = $("#together-said");
+  const saveBtn = $("#together-save");
+  let busy = false;
+  let done = null;
+
+  const draw = () => {
+    list.textContent = "";
+    rows.forEach((row, i) => {
+      const li = document.createElement("li");
+      if (!row.on) li.className = "out";
+      const tick = document.createElement("input");
+      tick.type = "checkbox";
+      tick.checked = row.on;
+      tick.setAttribute("aria-label", row.name);
+      tick.onchange = () => {
+        row.on = tick.checked;
+        draw();
+      };
+      const words = document.createElement("span");
+      words.textContent = row.name;
+      if (row.from) {
+        const from = document.createElement("em");
+        from.textContent = row.from;
+        words.append(from);
+      }
+      const move = (by, label, title) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = label;
+        b.title = title;
+        b.setAttribute("aria-label", title);
+        b.disabled = busy || i + by < 0 || i + by >= rows.length;
+        b.onclick = () => {
+          const [taken] = rows.splice(i, 1);
+          rows.splice(i + by, 0, taken);
+          draw();
+        };
+        return b;
+      };
+      li.append(tick, words, move(-1, "▲", t("Earlier")), move(1, "▼", t("Later")));
+      list.append(li);
+    });
+    const n = rows.filter((r) => r.on).length;
+    saveBtn.disabled = busy || n < 2;
+    said.textContent = n < 2 ? t("Tick two scores or more.") : "";
+  };
+
+  const send = (extra) => {
+    const p = new URLSearchParams({
+      sessions: rows.filter((r) => r.on).map((r) => r.session).join(","),
+    });
+    if (extra) p.set("path", extra);
+    return saveRequest(p.toString(), t("Saving…"), {}, true);
+  };
+  saveBtn.onclick = async () => {
+    if (busy) return;
+    busy = true;
+    draw();
+    said.textContent = t("Saving…");
+    try {
+      let res = await send("");
+      let d = res.ok ? await res.json() : null;
+      // No panel to ask with: the name is asked for here.
+      if (d && d.needPath) {
+        const where = await ask({
+          title: "Save as .gscore",
+          label: "Save to",
+          value: d.suggested || "untitled.gscore",
+          note: "The system's save panel would not open here, so type the path.",
+        });
+        if (where === null || where.trim() === "") d = { cancelled: true };
+        else {
+          res = await send(where.trim());
+          d = res.ok ? await res.json() : null;
+        }
+      }
+      if (!d) said.textContent = (await res.text()).trim();
+      else if (d.cancelled) said.textContent = "";
+      else done = d;
+    } catch (e) {
+      said.textContent = String(e.message || e);
+    }
+    busy = false;
+    if (done) dlg.close();
+    else draw();
+  };
+  $("#together-cancel").onclick = () => dlg.close();
+
+  draw();
+  await new Promise((resolve) => {
+    const closed = () => {
+      dlg.removeEventListener("close", closed);
+      resolve();
+    };
+    dlg.addEventListener("close", closed);
+    dlg.showModal();
+  });
+  if (!done) return;
+  // Every tab in it is called something else now, and says so when it is
+  // next asked: this one at once.
+  await loadInfo();
+  tabsHost.renamed?.();
+  status(`Saved ${done.movements} movements together in ${done.path}`);
 }
 
 // tellNativeTitle gives the application the name to put in its title bar.
@@ -672,6 +923,7 @@ async function openRecent(path) {
       await couldNotOpen(d.error);
       return;
     }
+    await settleMovements(d);
     await reopen();
     await loadRecent();
     status("Opened " + (state.info?.filename || path));

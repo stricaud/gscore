@@ -165,7 +165,7 @@ func TestAMovementAlreadyOpenIsNotOpenedAgain(t *testing.T) {
 	sanctus.mu.Unlock()
 
 	// The file opened again: the Kyrie is back, and nothing else is new.
-	opened, unopened := s.openMovements("/music/Requiem.dorico", movementsOf("Requiem", "Kyrie", "Sanctus"), 1)
+	opened, unopened := s.openMovements("/music/Requiem.dorico", movementsOf("Requiem", "Kyrie", "Sanctus"), 1, nil)
 	if opened != 1 || unopened != 0 {
 		t.Fatalf("%d opened and %d not, want the one that was closed", opened, unopened)
 	}

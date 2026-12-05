@@ -144,6 +144,18 @@ const MENU_DRAWINGS = {
   "save-as": '<path d="M5 4h9l3 3v4"/><path d="M4 5v14a1 1 0 0 0 1 1h5"/>' +
     '<path d="M8 4v4h5V4"/><path d="M19.5 12.5 13 19l-3 1 1-3 6.5-6.5a1.8 1.8 0 0 1 2.5 2.5z"/>',
 
+  // Several discs, one behind another: the tabs, saved as one.
+  "save-together": '<path d="M8 7h8.5l2.5 2.5V19a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/>' +
+    '<path d="M10 7v3.5h5V7"/><path d="M4 16V5a1 1 0 0 1 1-1h9"/>',
+  // How the movements of a work are opened: a question, a row of tabs, and
+  // one page under another.
+  "movements-ask": '<path d="M9 9.2a3 3 0 1 1 4.6 2.5c-1 .7-1.6 1.2-1.6 2.5"/>' +
+    '<path d="M12 17.6v.1"/><rect x="3.5" y="3.5" width="17" height="17" rx="2"/>',
+  "movements-tabs": '<path d="M3 9V6.5A1.5 1.5 0 0 1 4.5 5H9l1.5 4"/>' +
+    '<path d="M10 5h5l1.5 4"/><path d="M3 9h18v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
+  "movements-together": '<rect x="5" y="3" width="14" height="7.5" rx="1.2"/>' +
+    '<rect x="5" y="13.5" width="14" height="7.5" rx="1.2"/><path d="M8 6.7h8M8 17.2h8"/>',
+
   /* Writing the music out as something else. Four pictures and not nine:
    * the kinds of thing differ, the formats within a kind do not, and nine
    * drawings that each claimed to mean a particular file extension would

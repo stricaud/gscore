@@ -343,11 +343,13 @@ func (a *App) handleOpenPath(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		out := a.openedByPath(path)
-		// The movements of a work, one to a tab, where the page has tabs.
-		if r.URL.Query().Get("tabs") == "1" {
-			if movements, unopened := a.splitMovements(); movements > 0 {
-				out["movements"], out["unopened"] = movements, unopened
-			}
+		// The movements of a work, one to a tab, where the page has tabs
+		// and that is how they are wanted; or how many there are to ask
+		// about.
+		if movements, unopened, splittable := a.openedMovements(r); movements > 0 {
+			out["movements"], out["unopened"] = movements, unopened
+		} else if splittable > 0 {
+			out["splittable"] = splittable
 		}
 		return out, nil
 	}, func(w http.ResponseWriter, err error) {
@@ -464,57 +466,12 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 			a.sendDocument(w, r)
 			return
 		}
-		var err error
 		suggested := a.suggestedName()
 		if ext := r.URL.Query().Get("as"); ext != "" {
 			suggested = strings.TrimSuffix(suggested, filepath.Ext(suggested)) + "." + ext
 		}
-		var shown bool
-		if a.native && desktop.SavePanelLocks {
-			// The system's own panel, with the password in it for a
-			// .gscore: lock it, keep the lock it has, or save it open.
-			dir, name := filepath.Split(suggested)
-			if dir == "" {
-				dir = a.saveDirectory()
-			}
-			lockable := strings.EqualFold(filepath.Ext(name), ".gscore")
-			a.mu.RLock()
-			locked := a.password != ""
-			a.mu.RUnlock()
-			var lock desktop.Lock
-			var password string
-			path, lock, password = desktop.SavePanel(dir, savePanelName(name, lockable), lockable, locked)
-			if path == "" {
-				writeJSON(w, map[string]any{"cancelled": true})
-				return
-			}
-			if lockable {
-				path = asGscore(path)
-			}
-			if lockable {
-				a.mu.Lock()
-				switch lock {
-				case desktop.LockOpen:
-					a.password = ""
-				case desktop.LockNew:
-					a.password = password
-				}
-				a.mu.Unlock()
-			}
-		} else {
-			path, shown, err = saveDialog(suggested)
-		}
-		if err != nil || (!shown && path == "" && !(a.native && desktop.SavePanelLocks)) {
-			// No panel: gscore asks for the name itself. Saving is not
-			// something to be defeated by a missing system dialog.
-			writeJSON(w, map[string]any{
-				"needPath":  true,
-				"suggested": filepath.Join(a.saveDirectory(), suggested),
-			})
-			return
-		}
-		if path == "" {
-			writeJSON(w, map[string]any{"cancelled": true})
+		var ok bool
+		if path, ok = a.askSavePath(w, suggested); !ok {
 			return
 		}
 	}
@@ -524,6 +481,17 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// One movement of a work kept in a .gscore, saved back to it: the file
+	// is the whole work, so the whole work is what is written. See
+	// movements.go.
+	work, err := a.workFor(path)
+	if err != nil {
+		http.Error(w, err.Error(), statusFor(err))
+		return
+	}
+	if work != nil {
+		r = withWork(r, work)
+	}
 	if err := a.writeFile(path, r); err != nil {
 		http.Error(w, err.Error(), statusFor(err))
 		return
@@ -539,15 +507,80 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 	a.lock()
 	a.filename = path
 	// Saved under a name of its own, it is a score and no longer one
-	// movement of another file.
-	a.movement, a.movementAt = "", 0
+	// movement of another file. Saved back into the work it is a
+	// movement of, it still is.
+	if work == nil {
+		a.movement, a.movementAt = "", 0
+	}
 	// What is on disk is what is in hand, so there is nothing to warn about
 	// on the way out.
 	a.unsaved = false
 	a.mu.Unlock()
+	if work != nil {
+		work.saved()
+	}
 	// A score saved is a score to be reopened.
 	a.remember(path)
 	writeJSON(w, map[string]string{"status": "ok", "path": path})
+}
+
+// askSavePath asks where a save is to go, by the system's panel, and says
+// false where the request has been answered already: cancelled, or no panel
+// to ask with, in which case the page is told to ask for the path itself.
+//
+// Where the panel is the Mac's own it also asks about the password of a
+// .gscore, and what it was told is kept as this score's.
+func (a *App) askSavePath(w http.ResponseWriter, suggested string) (path string, ok bool) {
+	var err error
+	var shown bool
+	if a.native && desktop.SavePanelLocks {
+		// The system's own panel, with the password in it for a
+		// .gscore: lock it, keep the lock it has, or save it open.
+		dir, name := filepath.Split(suggested)
+		if dir == "" {
+			dir = a.saveDirectory()
+		}
+		lockable := strings.EqualFold(filepath.Ext(name), ".gscore")
+		a.mu.RLock()
+		locked := a.password != ""
+		a.mu.RUnlock()
+		var lock desktop.Lock
+		var password string
+		path, lock, password = desktop.SavePanel(dir, savePanelName(name, lockable), lockable, locked)
+		if path == "" {
+			writeJSON(w, map[string]any{"cancelled": true})
+			return "", false
+		}
+		if lockable {
+			path = asGscore(path)
+		}
+		if lockable {
+			a.mu.Lock()
+			switch lock {
+			case desktop.LockOpen:
+				a.password = ""
+			case desktop.LockNew:
+				a.password = password
+			}
+			a.mu.Unlock()
+		}
+	} else {
+		path, shown, err = saveDialog(suggested)
+	}
+	if err != nil || (!shown && path == "" && !(a.native && desktop.SavePanelLocks)) {
+		// No panel: gscore asks for the name itself. Saving is not
+		// something to be defeated by a missing system dialog.
+		writeJSON(w, map[string]any{
+			"needPath":  true,
+			"suggested": filepath.Join(a.saveDirectory(), suggested),
+		})
+		return "", false
+	}
+	if path == "" {
+		writeJSON(w, map[string]any{"cancelled": true})
+		return "", false
+	}
+	return path, true
 }
 
 // writeFile writes the document beside where it is going and moves it
@@ -814,8 +847,14 @@ func (a *App) renderPDF(w io.Writer, r *http.Request) error {
 		return gpdf.Section{Layout: engrave.Engrave(sc, o), Opt: paper}
 	}
 
+	// A work being saved whole is drawn whole, whatever was asked about
+	// the score in front: the PDF in front of the file is of the file.
+	what := q.Get("what")
+	if work := workOf(r); work != nil {
+		what, book = "book", work.scores
+	}
 	var secs []gpdf.Section
-	switch q.Get("what") {
+	switch what {
 	case "book":
 		if popt.Title == "" {
 			popt.Title = filepath.Base(filename)
@@ -1256,13 +1295,25 @@ func (a *App) writeDocument(out io.Writer, ext string, r *http.Request) error {
 
 	a.mu.RLock()
 	score, symbols, password := a.score, a.symbols, a.password
+	book, from := a.book, a.filename
 	a.mu.RUnlock()
 
 	if strings.EqualFold(ext, ".gscore") {
+		// What goes in it: this score, nearly always. The movements of a
+		// work where the save is of one — see movements.go — and the
+		// whole of a file of several scores opened where there are no
+		// tabs to put them in, which is otherwise saved as its first.
+		scores := []*model.Score{score}
+		if work := workOf(r); work != nil {
+			scores, symbols = work.scores, work.symbols
+		} else if len(book) > 1 && isGscoreName(from) {
+			scores = book
+			r = withWork(r, &saveWork{scores: book, symbols: symbols})
+		}
 		// Locked under a password, the file is the sealed music alone: a
 		// PDF in front of it would show anyone what the password keeps.
 		if password != "" {
-			return gscorefmt.WriteEncrypted(out, score, symbols, password)
+			return gscorefmt.WriteAllEncrypted(out, scores, symbols, password)
 		}
 		// The one format that can carry the drawings gets handed them, and
 		// a PDF of the score in front of them unless that was turned off.
@@ -1280,7 +1331,7 @@ func (a *App) writeDocument(out io.Writer, ext string, r *http.Request) error {
 			}
 			preview = buf.Bytes()
 		}
-		return gscorefmt.WriteWithPDF(out, score, symbols, preview)
+		return gscorefmt.WriteAllWithPDF(out, scores, symbols, preview)
 	}
 
 	exp, err := format.ExporterFor("score" + ext)

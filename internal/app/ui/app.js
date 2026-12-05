@@ -100,7 +100,12 @@ let choosingInThePage = false;
 // bringsAScore is a command that puts a score in front of the person: a new
 // one, or one read from somewhere. Each goes to a tab of its own unless the
 // tab it was asked in is the empty score gscore opened on. See tabs.js.
+//
+// Not the log of what an import could not read, whose name begins as the
+// imports' do: that is about the score in this tab, and sent to a tab of
+// its own it showed an empty score's empty log.
 function bringsAScore(name) {
+  if (name === "import-log") return false;
   return name === "new" || name === "open" || name.startsWith("open-recent-") ||
     name.startsWith("open-path:") || name.startsWith("import-");
 }
@@ -196,6 +201,8 @@ const state = {
   // server, because the printed page is drawn there too; this is a copy for
   // the tick in the menu. See noteColoursDialog.
   colourNotes: false,
+  // How a file of several movements is opened: "ask", "tabs" or "together".
+  movementsOpen: "ask",
 
   hits: [],
   // The performance, kept until the music changes. See playbackData.
@@ -1946,6 +1953,18 @@ async function action(name) {
       break;
     case "import-log":
       showImportLog();
+      break;
+    case "save-together":
+      await saveTogetherDialog();
+      break;
+    case "movements-ask":
+      await setMovementsOpen("ask");
+      break;
+    case "movements-tabs":
+      await setMovementsOpen("tabs");
+      break;
+    case "movements-together":
+      await setMovementsOpen("together");
       break;
     case "about":
       $("#about").showModal();

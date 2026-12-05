@@ -7,6 +7,7 @@ open in ten years is a file that has lost their work.
 ```
 META-INF/format.json     what this is and which version
 score.json               the music
+movements/02.json        the second movement, where there is one, and so on
 symbols/index.json       the hand-drawn symbols' metrics
 symbols/*.xpm            the symbols themselves
 ```
@@ -37,6 +38,17 @@ person's set of marks can be handed to another as a file.
 longer make sense of a newer file. A reader that finds a higher number than it
 knows says so and stops rather than guessing. Fields a reader does not
 recognise are ignored, so a file written by a later gscore still opens.
+
+## Movements
+
+A work in several movements is one file. The first movement is `score.json`,
+where a score has always been, and each of the others is a score in the same
+form beside it: `movements/02.json`, `movements/03.json` and on, numbered as
+they are played. A file of one score has no `movements` at all, and a gscore
+from before there were movements opens a work and finds its first.
+
+They are scores and not sections of one: each has its own title, its own
+bars numbered from one, its own tempo and its own staves.
 
 ## `score.json`
 

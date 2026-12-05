@@ -78,6 +78,9 @@ func (importer) ImportAll(r io.Reader) ([]*model.Score, error) { return Import(r
 // slur would be no use to anybody.
 type PartialError struct {
 	Skipped []string
+	// Drawn is what was read and is drawn gscore's own way: nothing of
+	// the music is missing for it, so it is listed and not warned about.
+	Drawn []string
 }
 
 // Error says how much was left behind, in kinds rather than in count.
@@ -90,6 +93,10 @@ type PartialError struct {
 // well: the list is ordered by how many there are of each, so the one
 // named is the commonest and not the earliest.
 func (e *PartialError) Error() string {
+	if len(e.Skipped) == 0 {
+		return "dorico: all of it was read; drawn in gscore's own way: " +
+			strings.Join(e.Drawn, ", ")
+	}
 	if len(e.Skipped) == 1 {
 		return "dorico: one kind of thing was not read: " + e.Skipped[0]
 	}
@@ -100,8 +107,14 @@ func (e *PartialError) Error() string {
 // Partial implements format.Partial: what was read is worth keeping.
 func (e *PartialError) Partial() {}
 
-// Details implements format.Partial.
-func (e *PartialError) Details() []string { return e.Skipped }
+// Details implements format.Partial: what was not read, and after it what
+// was read and is drawn differently.
+func (e *PartialError) Details() []string {
+	return append(append([]string(nil), e.Skipped...), e.Drawn...)
+}
+
+// Quiet implements format.Quiet: nothing was left behind.
+func (e *PartialError) Quiet() bool { return len(e.Skipped) == 0 }
 
 // Import reads a Dorico project: one score for each of its flows.
 //

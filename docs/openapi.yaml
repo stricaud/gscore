@@ -5229,6 +5229,59 @@ paths:
                         is: { type: string }
                         notes: { type: array, items: { type: string } }
 
+  /api/movements:
+    post:
+      tags: [files]
+      summary: Say how the movements of the file in this score are shown
+      description: >
+        A file of several movements is opened one under another in the
+        score that opened it. "tabs" gives each of the others a score of
+        its own on the server, in order, and leaves the first here;
+        "together" leaves them as they are and settles the question.
+      parameters:
+        - { name: how, in: query, required: true, schema: { type: string, enum: [tabs, together] } }
+      responses:
+        "200":
+          description: How many movements there are now, each in a score of its own.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  movements: { type: integer }
+                  unopened: { type: integer, description: How many could not be opened because the server holds as many scores as it will. }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/savetogether:
+    post:
+      tags: [files]
+      summary: Save several open scores as the movements of one work, in one .gscore
+      description: >
+        The scores are named by their sessions, in the order they are to be
+        in the file. With no path the system's save panel asks where; the
+        answer is then {"cancelled": true}, or {"needPath": true} with a
+        suggestion where there is no panel to ask with. Afterwards each is
+        a movement of that file, and saving any one of them writes the
+        whole work. Each can still be saved by itself with /api/save.
+      parameters:
+        - { name: sessions, in: query, required: true, description: "Two sessions or more, with commas between.", schema: { type: string } }
+        - { name: path, in: query, schema: { type: string } }
+        - { name: pdf, in: query, description: "0 leaves the PDF of the work out of the front of the file.", schema: { type: string } }
+      responses:
+        "200":
+          description: Where it was saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  path: { type: string }
+                  movements: { type: integer }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+
   /api/soundfont/presets:
     get:
       tags: [play]

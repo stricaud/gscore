@@ -61,10 +61,13 @@ function busy(msg) {
 // while somebody is still choosing a name. That is the panel's own
 // moment and he is behind it; when it closes he is already there, which
 // is when he is wanted.
-async function saveRequest(query, saying, headers = {}) {
+//
+// together is the other save there is: several tabs as the movements of
+// one work. See saveTogetherDialog.
+async function saveRequest(query, saying, headers = {}, together = false) {
   busy(saying);
   try {
-    return await fetch("/api/save" + (query ? "?" + query : ""),
+    return await fetch("/api/save" + (together ? "together" : "") + (query ? "?" + query : ""),
                        { method: "POST", headers });
   } finally {
     idle();

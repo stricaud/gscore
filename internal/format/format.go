@@ -26,6 +26,7 @@
 package format
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -266,4 +267,24 @@ type Partial interface {
 	// so that the person who wrote the file can be shown exactly which lines
 	// did not come through rather than a count of them.
 	Details() []string
+}
+
+// Quiet is implemented by a partial read that can tell what it lost from
+// what it only did differently, and says true where there was none of the
+// first: everything in the file is in the score, and what is listed is how
+// some of it is drawn.
+//
+// That is worth writing down and not worth stopping anybody for. A warning
+// in front of the score says "compare it with the original before relying
+// on it", and somebody told that about a line drawn a little shorter learns
+// to stop reading the warnings. So a quiet read is logged, where it can be
+// looked up, and nothing is said.
+type Quiet interface {
+	Quiet() bool
+}
+
+// IsQuiet says an error is a partial read with nothing lost in it.
+func IsQuiet(err error) bool {
+	var q Quiet
+	return errors.As(err, &q) && q.Quiet()
 }

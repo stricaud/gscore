@@ -30,6 +30,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stricaud/gscore/internal/format"
 	"github.com/stricaud/gscore/internal/model"
 )
 
@@ -513,6 +514,16 @@ var figuredAt = map[string]struct {
 	hold, resolve string
 }{}
 
+// figuresDrawnAbove are the figures a test asked to have set over the
+// staff, which is one of the ways a project says how a figure is drawn.
+var figuresDrawnAbove = map[string]bool{}
+
+// drawnAbove asks for it of figures already asked for.
+func drawnAbove(key string) string {
+	figuresDrawnAbove[key] = true
+	return key
+}
+
 // figuresAt asks for figured bass at a moment.
 func figuresAt(at, bass, hold, resolve string, over ...figuredOver) string {
 	key := "figures " + at + " " + itoa(len(figuredAt))
@@ -793,6 +804,9 @@ func built(t *testing.T, time [2]string, key string, notes []played,
 		}
 		if f.resolve != "" {
 			prop("kFiguredBassResolutionOffset", f.resolve)
+		}
+		if figuresDrawnAbove[kind] {
+			prop("kFiguredBassStaveRelativePosition", "kAbove")
 		}
 		for _, o := range f.over {
 			kids := []int32{}
@@ -3922,5 +3936,46 @@ func TestFiguresOverARestAreNotPrintedThereEither(t *testing.T) {
 	}
 	if got := figuresOf(scores[0].Parts[0], 0); got != "after 1/4: 6" {
 		t.Errorf("the figures are %q", got)
+	}
+}
+
+// How a figure is drawn is not something lost. It is noted, where it can be
+// looked up, and nobody is warned about a score all of which was read.
+func TestHowAFigureIsDrawnIsNotedAndNotWarnedAbout(t *testing.T) {
+	six := figuredOver{note: "B", sign: "kNatural", number: "kShow", alteration: "kHide"}
+	raw := built(t, [2]string{"4", "4"}, "C", figuredBassLine(), figuresShown,
+		drawnAbove(figuresAt("1", "D", "", "", six)))
+	scores, err := Import(bytes.NewReader(raw))
+	var partial *PartialError
+	if !errors.As(err, &partial) {
+		t.Fatalf("read as %v", err)
+	}
+	// The figure is there all the same.
+	if got := figuresOf(scores[0].Parts[0], 0); got != "6" {
+		t.Errorf("the figures are %q", got)
+	}
+	if !format.IsQuiet(err) || len(partial.Skipped) != 0 {
+		t.Errorf("it is a warning: %v", err)
+	}
+	if got := strings.Join(partial.Details(), "; "); got != figuresDrawnOurWay {
+		t.Errorf("what is noted is %q", got)
+	}
+	if !strings.Contains(err.Error(), "all of it was read") {
+		t.Errorf("it is said as %q", err)
+	}
+
+	// With something lost beside it, it is a warning, about what was lost,
+	// and the note comes after that in the list.
+	raw = built(t, [2]string{"4", "4"}, "C", figuredBassLine(),
+		drawnAbove(figuresAt("1", "D", "", "", six)))
+	_, err = Import(bytes.NewReader(raw))
+	if !errors.As(err, &partial) || format.IsQuiet(err) {
+		t.Fatalf("figures no layout shows were read as %v", err)
+	}
+	if len(partial.Skipped) != 1 || !strings.Contains(err.Error(), "no layout") {
+		t.Errorf("the warning is %q", err)
+	}
+	if d := partial.Details(); len(d) != 2 || d[1] != figuresDrawnOurWay {
+		t.Errorf("the list is %q", d)
 	}
 }

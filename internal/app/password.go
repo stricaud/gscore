@@ -55,11 +55,13 @@ func (u unsupportedFormat) Unwrap() error { return u.err }
 // gscorefmt.ErrWrongPassword, for the caller to ask again.
 func (a *App) readScores(name string, data []byte, password string) ([]*model.Score, error) {
 	if isGscoreName(name) {
-		s, _, err := gscorefmt.ReadWithPassword(bytes.NewReader(data), password)
-		if s == nil {
+		// Every movement of it, where it is a work in several. See
+		// movements.go.
+		all, _, err := gscorefmt.ReadAllWithPassword(bytes.NewReader(data), password)
+		if len(all) == 0 {
 			return nil, err
 		}
-		return []*model.Score{s}, err
+		return all, err
 	}
 	imp, err := format.ImporterFor(name)
 	if err != nil {

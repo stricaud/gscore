@@ -489,6 +489,19 @@
       if (tabOf(win) === active) native(message);
     },
 
+    // renamed has every tab say again what it is called: several of them
+    // were saved together and are movements of one file now, which each
+    // of them learns by asking.
+    renamed() {
+      for (const tab of tabs) {
+        try {
+          tab.frame.contentWindow?.gscoreTab?.renamed?.();
+        } catch (_) {
+          /* not loaded, and will say what it is when it is */
+        }
+      }
+    },
+
     // sync gives a tab to every score the server has open and this page
     // has none for: the other movements of a work one tab has just opened.
     sync() {

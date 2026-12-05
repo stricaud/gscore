@@ -743,6 +743,7 @@ async function openFile(file) {
         reader = "&reader=" + how;
         continue;
       }
+      await settleMovements(d);
       await reopen();
       status("Opened " + file.name);
       // Parts dropped by the page reader: said, with the way to keep them.
@@ -909,6 +910,7 @@ async function importByPath(path, name, how) {
         reader = "&reader=" + how;
         continue;
       }
+      await settleMovements(d);
       await reopen();
       status("Opened " + name);
       // Parts dropped by the page reader: said, with the way to keep them.

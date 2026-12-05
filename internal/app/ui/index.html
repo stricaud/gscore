@@ -55,6 +55,19 @@
            key printed beside it that does something else is worse than one
            with no key at all. -->
       <button data-action="save-as"><span>Save as…</span></button>
+      <!-- Several scores open in tabs, saved as the movements of one work
+           in one file. Only where there are tabs: see saveTogetherDialog. -->
+      <button data-action="save-together" data-needs-tabs hidden><span>Save tabs together…</span></button>
+      <!-- How a file of several movements is opened: asked each time until
+           somebody says. See chooseMovements. -->
+      <div class="submenu" id="movements-menu" data-needs-tabs hidden>
+        <button class="submenu-title"><span>Movements of a work</span><kbd>▸</kbd></button>
+        <div class="menu-items">
+          <button data-action="movements-ask"><span>Ask each time</span><kbd class="tick"></kbd></button>
+          <button data-action="movements-tabs"><span>Each in a tab of its own</span><kbd class="tick"></kbd></button>
+          <button data-action="movements-together"><span>One under another, in one tab</span><kbd class="tick"></kbd></button>
+        </div>
+      </div>
       <!-- Everything that leaves gscore for another program, in one place.
            Six of them in the File menu made saving hard to find among the
            ways of not quite saving. -->
@@ -1916,6 +1929,44 @@
   <p class="small" id="findcmd-none" hidden>Nothing on the menus goes by that.</p>
   <div class="ask-buttons">
     <button id="findcmd-close" type="button">Close</button>
+  </div>
+</dialog>
+
+<!-- A file of several movements, just opened: each in a tab of its own, or
+     one under another as a book of tunes is. Asked once for each file, and
+     not at all once somebody has said which they always want. -->
+<dialog id="movements-ask">
+  <h2 id="movements-ask-title">This file holds several movements</h2>
+  <form method="dialog">
+    <div class="choices">
+      <label><input type="radio" name="movements-how" value="tabs" checked>
+        <span><b>Each in a tab of its own</b><em>One movement in front at a
+          time, and the others a click away.</em></span></label>
+      <label><input type="radio" name="movements-how" value="together">
+        <span><b>One under another, in this tab</b><em>The whole work down
+          one page.</em></span></label>
+    </div>
+    <label class="setting"><input type="checkbox" id="movements-ask-keep">
+      <span>Do this every time, without asking</span></label>
+    <p class="small">File ▸ Movements of a work changes it.</p>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">Open</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Scores open in tabs, saved as the movements of one work: which of
+     them, and in what order. See saveTogetherDialog. -->
+<dialog id="together">
+  <h2>Save tabs together</h2>
+  <p class="small">The scores ticked are saved as the movements of one work,
+     in one .gscore file, in this order. Each can still be saved by itself
+     with Save as.</p>
+  <ol id="together-list"></ol>
+  <p class="small" id="together-said" aria-live="polite"></p>
+  <div class="ask-buttons">
+    <button type="button" id="together-save" class="primary">Save…</button>
+    <button type="button" id="together-cancel">Cancel</button>
   </div>
 </dialog>
 

@@ -38,6 +38,10 @@ import (
 // layout shows them for, which in a score with one continuo line is that
 // line.
 
+// figuresDrawnOurWay is what is noted for a figure the project has set to
+// be drawn its own way. The figure is read; the setting is not.
+const figuresDrawnOurWay = "adjustments to how a figured bass is drawn"
+
 // figures is the figured bass at one moment: a stack, and where it stands.
 type figures struct {
 	at   rat
@@ -178,7 +182,7 @@ func readFigures(t *tree, streams *streams, bars []bar, skipped map[string]int) 
 					// Above the staff where the rest are below, one line
 					// where there would be two: how it is drawn, not what
 					// it says.
-					skipped["adjustments to how a figured bass is drawn"]++
+					skipped[figuresDrawnOurWay]++
 				}
 			}
 

@@ -665,7 +665,31 @@ LilyPond, GUIDO, and audio as FLAC.
 
 An import never refuses a file. What it could not read is listed under
 <span class="menu-path">Help → Lines that could not be read</span>, and
-everything around it is imported.
+everything around it is imported. What was read and is only drawn Gscore's
+own way is listed there too, without a warning in front of the score.
+
+### A work in several movements
+
+A Dorico project of several flows, and a `.gscore` saved with several
+movements in it, can be opened two ways: each movement in a tab of its own,
+named for the movement, or one under another in one tab, the way a book of
+tunes is. The first time, Gscore asks, and can be told to do the same every
+time; <span class="menu-path">File → Movements of a work</span> changes the
+answer, back to being asked included. A book of tunes — an ABC file — is
+always one document.
+
+<span class="menu-path">File → Save tabs together…</span> saves scores that
+are open in tabs as the movements of one work, in one `.gscore`. The window
+lists what is open: the movements that came out of the same file are ticked,
+in their order, and anything else open is there to be added. Tick the ones
+that belong, move them into order with the arrows, and save. From then on
+they are the movements of that file: saving any one of them saves the whole
+work, and a movement whose tab is closed is kept as the file has it.
+
+Saving together is something asked for, not what saving does.
+<span class="menu-path">File → Save as…</span> in any one tab still saves
+that movement by itself, as a file of its own, named for the work and the
+movement so that fourteen of them are not offered the same name.
 
 A `.gscore` file is a ZIP of readable text that is *also* a valid PDF — rename
 it `.pdf` and it opens in anything. [The format](gscore-format.md) has the

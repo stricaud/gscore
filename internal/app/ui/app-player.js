@@ -179,6 +179,7 @@ async function main() {
   try {
     kept = await (await fetch("/api/settings")).json();
     state.trackBarlines = kept.trackBarlines !== false;
+    state.movementsOpen = kept.movements || "ask";
     state.keys = kept.keys || {};
     // So the tick in the View menu tells the truth from the first look:
     // the colours are remembered for the person, so a score opened today
@@ -371,6 +372,8 @@ async function startTab() {
   // Closing a tab asks about its unsaved work in the tab itself.
   window.gscoreTab = {
     offerToSave: () => offerToSave("Close this score"),
+    // Its name may have changed under it: see saveTogetherDialog.
+    renamed: () => void loadInfo(),
   };
   tabsHost.ready(window);
   const run = new URLSearchParams(location.search).get("run");

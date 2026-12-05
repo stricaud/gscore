@@ -139,7 +139,14 @@ func main() {
 		// what the words were, so the list is printed under the warning.
 		var partial format.Partial
 		if errors.As(err, &partial) && score != nil {
-			fmt.Fprintf(os.Stderr, "gscore: warning: %v\n", err)
+			// A warning where something was left behind, and a note
+			// where everything was read and some of it is drawn another
+			// way.
+			what := "warning"
+			if format.IsQuiet(err) {
+				what = "note"
+			}
+			fmt.Fprintf(os.Stderr, "gscore: %s: %v\n", what, err)
 			for _, d := range partial.Details() {
 				fmt.Fprintf(os.Stderr, "gscore:   %s\n", d)
 			}

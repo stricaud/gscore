@@ -188,6 +188,9 @@ type App struct {
 	// movements.go.
 	movement   string
 	movementAt int
+	// movementsSettled says the question of how this file's movements are
+	// shown has been answered, by leaving them one under another here.
+	movementsSettled bool
 
 	// pasteboard reads the system clipboard, for music copied in another
 	// program; nil where there is no reaching it. copiedAt is the
@@ -447,10 +450,11 @@ func (a *App) Run(addr string, mode UIMode) error {
 	}
 
 	// A work in several movements named on the command line: one to a tab,
-	// where there is a window or a browser to have tabs in. A server with
-	// neither is being talked to by something that asked for the file, and
-	// gets the file.
-	if mode != Headless {
+	// where that is how they are wanted and there is a window or a browser
+	// to have tabs in. Where it is to be asked, the page asks. A server
+	// with neither is being talked to by something that asked for the
+	// file, and gets the file.
+	if mode != Headless && MovementsOpen() == "tabs" {
 		a.splitMovements()
 	}
 
@@ -646,6 +650,8 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/copy", a.handleCopy)
 	mux.HandleFunc("/api/pickfile", a.handlePickFile)
 	mux.HandleFunc("/api/save", a.handleSave)
+	mux.HandleFunc("/api/savetogether", a.handleSaveTogether)
+	mux.HandleFunc("/api/movements", a.handleMovements)
 	mux.HandleFunc("/api/exportsymbols", a.handleExportSymbols)
 	mux.HandleFunc("/api/openbrowser", a.handleOpenBrowser)
 
@@ -1050,6 +1056,10 @@ type info struct {
 	// Movement is what this score is called where it is one movement of
 	// the file, in a tab of its own: "Kyrie". See movements.go.
 	Movement string `json:"movement,omitempty"`
+	// Splittable is how many movements this score holds one under another
+	// that could each be opened in a tab of its own, where nobody has yet
+	// said which way they want them. Nought otherwise.
+	Splittable int `json:"splittable,omitempty"`
 	// Unsaved says the score has been edited since it was last written out.
 	// The interface asks before letting the window close on it.
 	Unsaved bool `json:"unsaved"`
@@ -1253,6 +1263,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 		Version:        version.Version,
 		Filename:       a.filename,
 		Movement:       a.movement,
+		Splittable:     a.splittableLocked(),
 		Unsaved:        a.unsaved,
 		Pristine:       a.pristineLocked(),
 		Protected:      a.password != "",
@@ -1446,8 +1457,10 @@ func (a *App) setBook(scores []*model.Score, filename string, err error) {
 	a.current = 0
 	a.score = scores[0]
 	a.loaded = true
-	// Whatever this was a movement of, it is not that any more.
+	// Whatever this was a movement of, it is not that any more, and how a
+	// new file's movements are shown has not been asked.
 	a.movement, a.movementAt = "", 0
+	a.movementsSettled = false
 	// A newly opened score decides this for itself, the way it decides its
 	// own clefs and its own key: a quartet opened after a solo gets its
 	// staves named.
@@ -1482,6 +1495,11 @@ func readProblems(err error) (string, []string) {
 	}
 	var partial format.Partial
 	if errors.As(err, &partial) {
+		// Nothing lost, only drawn differently: in the log, and no
+		// warning in front of the score. See format.Quiet.
+		if format.IsQuiet(err) {
+			return "", partial.Details()
+		}
 		return partial.Error(), partial.Details()
 	}
 	return err.Error(), []string{err.Error()}
@@ -1563,11 +1581,10 @@ func (a *App) handleOpen(w http.ResponseWriter, r *http.Request) {
 		// registry has not got is a score with holes in it.
 		a.adoptSymbols(bytesReader(body), password)
 		a.mu.Unlock()
-		// The movements of a work, one to a tab, where the page has tabs.
-		movements, unopened := 0, 0
-		if r.URL.Query().Get("tabs") == "1" {
-			movements, unopened = a.splitMovements()
-		}
+		// The movements of a work, one to a tab, where the page has tabs
+		// and that is how they are wanted. Where it is to be asked, the
+		// answer says how many there are to ask about.
+		movements, unopened, splittable := a.openedMovements(r)
 		out := map[string]any{
 			"status": "ok", "filename": name, "tunes": len(scores),
 			// Whether the PDF was read glyph by glyph, with a reading to
@@ -1579,6 +1596,9 @@ func (a *App) handleOpen(w http.ResponseWriter, r *http.Request) {
 		}
 		if movements > 0 {
 			out["tunes"], out["movements"], out["unopened"] = 1, movements, unopened
+		}
+		if splittable > 0 {
+			out["splittable"] = splittable
 		}
 		return out, nil
 	}, func(w http.ResponseWriter, err error) {

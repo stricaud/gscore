@@ -58,6 +58,12 @@ func (importer) Import(r io.Reader) (*model.Score, error) {
 	return s, err
 }
 
+// ImportAll implements format.MultiImporter: every movement of the file.
+func (importer) ImportAll(r io.Reader) ([]*model.Score, error) {
+	all, _, err := ReadAllWithPassword(r, "")
+	return all, err
+}
+
 type exporter struct{}
 
 func (exporter) Name() string         { return "gscore" }
@@ -86,7 +92,61 @@ type formatInfo struct {
 // Only the symbols the score actually refers to are written, so a file does
 // not carry a whole library around for the sake of one mark.
 func Write(w io.Writer, s *model.Score, symbols *symbol.Registry) error {
-	return write(w, s, symbols, usedSymbols(s))
+	return write(w, []*model.Score{s}, symbols, usedSymbols(s))
+}
+
+// A work in several movements is one file.
+//
+// The first movement is where a score has always been, in score.json, and
+// each of the others is beside it: movements/02.json, movements/03.json and
+// on, numbered as they are played. So a gscore from before there were
+// movements opens such a file and finds a score in it — the first movement,
+// which is the most that reader could have shown — and the format's
+// version does not have to say anything has changed.
+//
+// They are scores and not sections of one. A movement has its own title,
+// its own bars numbered from one, its own tempo and often its own
+// instruments: the trombones are silent in half of a Requiem and are not
+// drawn there.
+
+// movementEntry is where the nth movement of a file is kept, from two.
+func movementEntry(nth int) string {
+	return fmt.Sprintf("movements/%02d.json", nth)
+}
+
+// WriteAll saves the movements of a work, in order, with whatever symbols
+// any of them uses.
+func WriteAll(w io.Writer, scores []*model.Score, symbols *symbol.Registry) error {
+	if len(scores) == 0 {
+		return errors.New("gscore: there is no score to save")
+	}
+	return write(w, scores, symbols, usedByAll(scores))
+}
+
+// WriteAllWithPDF is WriteAll with a PDF in front of the container: see
+// WriteWithPDF.
+func WriteAllWithPDF(w io.Writer, scores []*model.Score, symbols *symbol.Registry, pdf []byte) error {
+	if len(pdf) > 0 {
+		if _, err := w.Write(pdf); err != nil {
+			return err
+		}
+	}
+	return WriteAll(w, scores, symbols)
+}
+
+// usedByAll is every symbol any of the scores names, once each.
+func usedByAll(scores []*model.Score) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, s := range scores {
+		for _, name := range usedSymbols(s) {
+			if !seen[name] {
+				seen[name] = true
+				out = append(out, name)
+			}
+		}
+	}
+	return out
 }
 
 // WriteWithPDF saves a score with a PDF of it in front of the container, so
@@ -129,10 +189,10 @@ func WritePack(w io.Writer, symbols *symbol.Registry) error {
 	}
 	empty := model.NewScore()
 	empty.Identity.Title = "Symbol pack"
-	return write(w, empty, symbols, symbols.Names())
+	return write(w, []*model.Score{empty}, symbols, symbols.Names())
 }
 
-func write(w io.Writer, s *model.Score, symbols *symbol.Registry, names []string) error {
+func write(w io.Writer, scores []*model.Score, symbols *symbol.Registry, names []string) error {
 	zw := zip.NewWriter(w)
 
 	put := func(name string, data []byte) error {
@@ -157,8 +217,13 @@ func write(w io.Writer, s *model.Score, symbols *symbol.Registry, names []string
 	}); err != nil {
 		return err
 	}
-	if err := putJSON("score.json", encodeScore(s)); err != nil {
+	if err := putJSON("score.json", encodeScore(scores[0])); err != nil {
 		return err
+	}
+	for i, s := range scores[1:] {
+		if err := putJSON(movementEntry(i+2), encodeScore(s)); err != nil {
+			return err
+		}
 	}
 
 	if symbols != nil && len(names) > 0 {
@@ -326,7 +391,19 @@ func Read(r io.Reader) (*model.Score, *symbol.Registry, error) {
 // ReadWithPassword loads a score, unlocking the file with the password
 // where it is locked. An unlocked file ignores the password; a locked one
 // read with the wrong password is refused with ErrWrongPassword.
+//
+// Of a work in several movements it is the first: see ReadAllWithPassword.
 func ReadWithPassword(r io.Reader, password string) (*model.Score, *symbol.Registry, error) {
+	all, reg, err := ReadAllWithPassword(r, password)
+	if len(all) == 0 {
+		return nil, nil, err
+	}
+	return all[0], reg, err
+}
+
+// ReadAllWithPassword loads every movement of a file, in order: the one
+// score of a file that holds one, which is nearly every file.
+func ReadAllWithPassword(r io.Reader, password string) ([]*model.Score, *symbol.Registry, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, nil, fmt.Errorf("gscore: %w", err)
@@ -344,27 +421,68 @@ func ReadWithPassword(r io.Reader, password string) (*model.Score, *symbol.Regis
 			info.Version, version.Version, FormatVersion)
 	}
 
-	sf, ok := files["score.json"]
-	if !ok {
+	read := func(name string) (*model.Score, error) {
+		b, err := readAll(files[name])
+		if err != nil {
+			return nil, fmt.Errorf("gscore: %w", err)
+		}
+		var doc scoreDoc
+		if err := json.Unmarshal(b, &doc); err != nil {
+			return nil, fmt.Errorf("gscore: bad %s: %w", name, err)
+		}
+		return decodeScore(&doc)
+	}
+	if _, ok := files["score.json"]; !ok {
 		return nil, nil, errors.New("gscore: the container holds no score.json")
 	}
-	b, err := readAll(sf)
-	if err != nil {
-		return nil, nil, fmt.Errorf("gscore: %w", err)
-	}
-	var doc scoreDoc
-	if err := json.Unmarshal(b, &doc); err != nil {
-		return nil, nil, fmt.Errorf("gscore: bad score.json: %w", err)
-	}
-	s, err := decodeScore(&doc)
+	first, err := read("score.json")
 	if err != nil {
 		return nil, nil, err
+	}
+	all := []*model.Score{first}
+	// The others, for as long as the numbers run on. One that cannot be
+	// read is said, and the ones that could be are kept: a work with a
+	// damaged finale is still four movements somebody wants back.
+	var lost []string
+	for nth := 2; ; nth++ {
+		name := movementEntry(nth)
+		if _, ok := files[name]; !ok {
+			break
+		}
+		s, err := read(name)
+		if err != nil {
+			lost = append(lost, fmt.Sprintf("movement %d could not be read: %v", nth, err))
+			continue
+		}
+		all = append(all, s)
 	}
 
 	reg := symbol.NewRegistry()
 	loadSymbols(files, reg)
-	return s, reg, nil
+	if len(lost) > 0 {
+		return all, reg, &PartialError{Lost: lost}
+	}
+	return all, reg, nil
 }
+
+// PartialError is a file some of whose movements could not be read. The
+// ones that could are returned with it.
+type PartialError struct {
+	Lost []string
+}
+
+func (e *PartialError) Error() string {
+	if len(e.Lost) == 1 {
+		return "gscore: " + e.Lost[0]
+	}
+	return fmt.Sprintf("gscore: %d movements could not be read", len(e.Lost))
+}
+
+// Partial implements format.Partial.
+func (e *PartialError) Partial() {}
+
+// Details implements format.Partial.
+func (e *PartialError) Details() []string { return e.Lost }
 
 // ReadSymbols loads only the symbols from a .gscore, ignoring its music.
 //

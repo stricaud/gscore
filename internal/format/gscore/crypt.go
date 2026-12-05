@@ -77,13 +77,22 @@ type encryptionInfo struct {
 // WriteEncrypted saves a score locked under a password: the sealed
 // container, with no PDF in front of it.
 func WriteEncrypted(w io.Writer, s *model.Score, symbols *symbol.Registry, password string) error {
+	return WriteAllEncrypted(w, []*model.Score{s}, symbols, password)
+}
+
+// WriteAllEncrypted is WriteEncrypted for a work in several movements, all
+// of them under the one lock.
+func WriteAllEncrypted(w io.Writer, scores []*model.Score, symbols *symbol.Registry, password string) error {
 	if password == "" {
 		return errors.New("gscore: a password is needed to protect the file")
+	}
+	if len(scores) == 0 {
+		return errors.New("gscore: there is no score to save")
 	}
 	// The ordinary container, whole, is what gets sealed: the music, the
 	// symbols and their index, exactly as an unlocked file holds them.
 	var inner bytes.Buffer
-	if err := write(&inner, s, symbols, usedSymbols(s)); err != nil {
+	if err := write(&inner, scores, symbols, usedByAll(scores)); err != nil {
 		return err
 	}
 	salt := make([]byte, 16)

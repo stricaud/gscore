@@ -313,9 +313,26 @@ func build(t *tree, info projectInfo) ([]*model.Score, error) {
 		}
 	}
 	if len(skipped) > 0 {
-		return out, &PartialError{Skipped: report(skipped)}
+		// What was passed over, apart from what was only drawn another
+		// way: the first is a warning and the second a line in the log.
+		lost, drawn := map[string]int{}, map[string]int{}
+		for kind, n := range skipped {
+			if drawnOurWay[kind] {
+				drawn[kind] = n
+			} else {
+				lost[kind] = n
+			}
+		}
+		return out, &PartialError{Skipped: report(lost), Drawn: report(drawn)}
 	}
 	return out, nil
+}
+
+// drawnOurWay are the things this reader notes that are not anything
+// missing from the music: a setting of how something is drawn, which
+// gscore draws as it draws the rest.
+var drawnOurWay = map[string]bool{
+	figuresDrawnOurWay: true,
 }
 
 // playerNames reads what each player is called.

@@ -2787,6 +2787,36 @@ dialog.wide { max-width: 640px; }
 .findcmd-where { color: var(--muted); font-size: calc(11px * var(--ui-scale)); }
 #findcmd-none { margin: 10px 0 0; }
 
+/* ---- saving tabs together ---- */
+
+#together { width: min(520px, 94vw); max-width: none; }
+#together-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+/* The tick, what the score is, and the two buttons that move it. */
+#together-list li {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  border-top: 1px solid var(--line);
+}
+#together-list li.out { color: var(--muted); }
+#together-list li span em {
+  font-style: normal;
+  color: var(--muted);
+  font-size: calc(11px * var(--ui-scale));
+  margin-left: 8px;
+}
+#together-list button { padding: 2px 8px; }
+#together-said { min-height: 1.4em; }
+#movements-ask .setting { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; }
+
 /* ---- recording an instrument ---- */
 
 /* Wider than a question is: a row here is a staff, a sentence and three

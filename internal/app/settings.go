@@ -92,6 +92,12 @@ type settings struct {
 	// a French one — says so once.
 	Lang string `json:"lang,omitempty"`
 
+	// Movements is how a file of several movements is opened: "tabs", each
+	// in a tab of its own, or "together", one under another in the tab
+	// that opened it. Empty is to ask each time, which is what somebody
+	// who has never been asked gets. See movements.go.
+	Movements string `json:"movements,omitempty"`
+
 	// Keys is the keyboard bindings the person has changed, as the name of
 	// the command against the keystroke they want for it.
 	//
@@ -633,6 +639,18 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			s.PlayLag = n
 		}
+		if v, ok := r.URL.Query()["movements"]; ok && len(v) > 0 {
+			switch v[0] {
+			case "tabs", "together":
+				s.Movements = v[0]
+			case "ask":
+				s.Movements = ""
+			default:
+				http.Error(w, "movements open in \"tabs\", \"together\", "+
+					"or as you \"ask\"", http.StatusBadRequest)
+				return
+			}
+		}
 		if v, ok := r.URL.Query()["lang"]; ok && len(v) > 0 {
 			// "auto" is not a language; it is the absence of a choice, and
 			// an empty setting is how that is stored.
@@ -724,6 +742,7 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"scanEngine":       scanEngineReport(),
 		"keys":             loadSettings().Keys,
 		"lang":             loadSettings().Lang,
+		"movements":        MovementsOpen(),
 		"colourNotes":      loadSettings().ColourNotes,
 		"noteColours":      NoteColourMap(),
 		"reviewMarks":      !loadSettings().HideReview,
@@ -731,6 +750,15 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"uiScale":          UIScale(),
 		"playLag":          PlayLag(),
 	})
+}
+
+// MovementsOpen is how a file of several movements is opened: "ask",
+// "tabs" or "together".
+func MovementsOpen() string {
+	if how := loadSettings().Movements; how != "" {
+		return how
+	}
+	return "ask"
 }
 
 // SaveScorePDF says whether a .gscore file should carry a PDF of the score.

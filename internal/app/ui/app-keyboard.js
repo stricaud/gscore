@@ -1901,17 +1901,11 @@ const REPEATED_GROUPS = new Set(["Tuplets", "Marks", "Accidentals", "Voices"]);
 
 function setupKeys() {
   document.addEventListener("keydown", (e) => {
-    // Closing the tab this score is in, which is the strip's to do and is
-    // the same wherever the keys happen to be: in a word being typed as
-    // much as on the staff. Not under a question that is waiting for an
-    // answer, which is dealt with first.
-    if (tabsHost && tabsHost.closesTab && tabsHost.closesTab(e) &&
-        !document.querySelector("dialog[open]")) {
-      e.preventDefault();
-      tabsHost.closeFront(window);
-      return;
-    }
-    if (e.target.matches("input, textarea")) return;
+    // The keystroke that closes the tab this score is in is the same
+    // wherever the keys happen to be, in a word being typed as much as on
+    // the staff: it is let past here and taken below.
+    const closing = !!(tabsHost && tabsHost.closesTab && tabsHost.closesTab(e));
+    if (!closing && e.target.matches("input, textarea")) return;
 
     // Catching a keystroke for the shortcuts window, which is the one thing
     // that wants the key itself rather than what it does.
@@ -1934,6 +1928,15 @@ function setupKeys() {
     // whatever has focus. Writing a note behind an open dialog would be a
     // keystroke landing in two places at once.
     if (document.querySelector("dialog[open]")) return;
+
+    // Closing the tab, which is the strip's to do. After the two above: a
+    // key being caught for the shortcuts window is that window's, and a
+    // tab is not closed from under a question waiting for its answer.
+    if (closing) {
+      e.preventDefault();
+      tabsHost.closeFront(window);
+      return;
+    }
 
     // On a drum staff the letters type the kit. A groove is typed, not
     // clicked thirty-two times, and each pad shows the letter that writes it.

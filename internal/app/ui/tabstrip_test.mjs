@@ -98,5 +98,9 @@ test("Command or Control with W closes the tab in front", () => {
   // while it is being worked in — before it turns keys away from a word
   // being typed, and not under a question.
   assert.match(tabs, /if \(closesTab\(e\)\) \{\s*e\.preventDefault\(\);\s*closeFront\(\);/);
-  assert.match(src, /tabsHost\.closesTab\(e\) &&\s*!document\.querySelector\("dialog\[open\]"\)\) \{\s*e\.preventDefault\(\);\s*tabsHost\.closeFront\(window\);\s*return;\s*\}\s*if \(e\.target\.matches\("input, textarea"\)\) return;/);
+  assert.ok(src.includes("const closing = !!(tabsHost && tabsHost.closesTab && tabsHost.closesTab(e));"));
+  assert.ok(src.includes('if (!closing && e.target.matches("input, textarea")) return;'),
+    "it does not close the tab while a word is being typed");
+  assert.match(src, /if \(document\.querySelector\("dialog\[open\]"\)\) return;\s*(?:\/\/[^\n]*\n\s*)*if \(closing\) \{\s*e\.preventDefault\(\);\s*tabsHost\.closeFront\(window\);\s*return;/,
+    "a tab is closed from under a question, or before a key can be caught");
 });

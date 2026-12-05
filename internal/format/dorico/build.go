@@ -333,6 +333,7 @@ func build(t *tree, info projectInfo) ([]*model.Score, error) {
 // gscore draws as it draws the rest.
 var drawnOurWay = map[string]bool{
 	figuresDrawnOurWay: true,
+	bracketsMidFlow:    true,
 }
 
 // playerNames reads what each player is called.
@@ -649,6 +650,9 @@ func buildFlow(t *tree, flow int32, players map[string]string,
 		// and no layout prints it.
 		skipped["figured bass that no layout of the project shows"] += len(figured)
 	}
+	// The brackets somebody gave the score, outermost first, and then the
+	// braces of the instruments written on two staves.
+	putBrackets(s, staves, readBracketing(t, streams, skipped))
 	braceStaves(s, staves)
 	setTempo(s, bars, tempo)
 	putGlobal(s, bars, readGlobal(t, streams, skipped), skipped)
@@ -835,6 +839,7 @@ func flowStaves(t *tree, flow int32, players map[string]string,
 			}
 		}
 	}
+	inScoreOrder(t, out)
 	return out
 }
 
@@ -1308,9 +1313,9 @@ func note(skipped map[string]int, kind string) {
 		// one staff per part and no way to say that it divides.
 		skipped["divisi"]++
 	case "BracketAndBarlineChangeEventDefinition":
-		// A change of bracketing partway through: the families regrouped
-		// for a passage. gscore brackets a score one way throughout.
-		skipped["changes of bracketing in the middle of a flow"]++
+		// The bracketing somebody gave the score by hand, read by
+		// readBracketing — which also notes the one that really is a
+		// change partway through.
 	case "BreakEventDefinition", "CondensationLabelEventDefinition",
 		"CondensingChangeEventDefinition", "NoteSpacingChangeEventDefinition":
 		// How the page is laid out and how staves are condensed, which

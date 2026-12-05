@@ -359,6 +359,11 @@ type staffSpec struct {
 	Cmper      int    `xml:"cmper,attr"`
 	Part       string `xml:"part,attr"`
 	StaffLines int    `xml:"staffLines"`
+	// CustomLines are the lines of a staff ruled by hand, in Finale's
+	// numbering of the places a line can go: 0 to 26, with an ordinary
+	// staff on 11 to 15. A one-line drum staff is the one line 13, the
+	// middle of an ordinary staff, and has no staffLines at all.
+	CustomLines []int `xml:"customStaff>staffLine"`
 	// Notation says a staff is not written as pitches: a drum staff says
 	// "percussion", and what its notes mean is a position on the staff
 	// rather than a note of the scale.
@@ -737,7 +742,10 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 			Time:       meterOf(bars[0], rd),
 			Transpose:  rd.transpose,
 		}
-		if spec.StaffLines != 0 && spec.StaffLines != 5 {
+		switch {
+		case len(spec.CustomLines) > 0:
+			part.StaffLines = customLines(spec.CustomLines, rd)
+		case spec.StaffLines != 0 && spec.StaffLines != 5:
 			rd.skip("staves ruled with something other than five lines")
 		}
 		// The clef of the first bar is the staff's clef; a change partway
@@ -999,6 +1007,9 @@ func (r *reader) element(e *entry, bar measSpec) model.Element {
 	key := keyOf(bar, r)
 	notes := make([]*model.Note, 0, len(e.Notes))
 	for _, n := range e.Notes {
+		if r.percussion && !r.doc.DrumsAreKeys {
+			n.HarmLev = r.percPlace(r.perc[e.Num], n.HarmLev)
+		}
 		note := r.note(n, dur, key)
 		if r.percussion && !r.doc.DrumsAreKeys {
 			// Which instrument it is decides how it is drawn: a cross for
@@ -1128,6 +1139,25 @@ func (r *reader) drum(sounds model.Pitch, dur model.Duration) *model.Note {
 		Head:       pn.Head,
 		Percussion: pn.Key,
 	}
+}
+
+// customLines is how many lines gscore rules a staff Finale ruled by hand
+// with: one where it is the one middle line, as a tambourine's or a snare's
+// staff is, and five where it is the five lines of an ordinary staff. Any
+// other set of lines is drawn as five, and said.
+func customLines(lines []int, r *reader) int {
+	switch {
+	case len(lines) == 1 && lines[0] == 13:
+		return 1
+	case len(lines) == 5:
+		sorted := append([]int(nil), lines...)
+		sort.Ints(sorted)
+		if sorted[0] == 11 && sorted[4] == 15 {
+			return 0
+		}
+	}
+	r.skip("staves ruled with something other than five lines")
+	return 0
 }
 
 // percussionMiddle is the staff step the middle line is, counting half spaces
@@ -2479,6 +2509,40 @@ const percussionOctave = 7
 // The layout rows say it as a character of the music font, and the font is
 // SMuFL, so the number is the shape: a plain black head, a cross for a
 // cymbal, a diamond for a bell.
+// percPlace is where a note on a drum staff is drawn: the place its own
+// number says, where the layouts put its instrument there, and otherwise
+// the place the layouts give the instrument.
+//
+// Finale draws a drum where the staff's layout puts the instrument and not
+// where the note's own number says. The two agree in a file as it is
+// written, and part ways when the staff's instrument or layout is changed
+// afterwards, which leaves every note keeping the place it had: the
+// tambourine of Last Christmas holds its notes at -4, six steps under the
+// staff, and is printed with all of them on its one line, which is where
+// its layout puts a tambourine.
+//
+// Which layout a staff uses is said through the instrument library and not
+// in the file, so the place is the one the layouts that know the
+// instrument agree on — the most of them, and the first of them where as
+// many say one place as another.
+func (r *reader) percPlace(code, harmLev int) int {
+	votes := map[int]int{}
+	best, most := harmLev, 0
+	for _, p := range r.doc.Others.PercNotes {
+		if p.Part != "" || p.NoteType != code || code == 0 {
+			continue
+		}
+		if p.HarmLev == harmLev {
+			return harmLev
+		}
+		votes[p.HarmLev]++
+		if votes[p.HarmLev] > most {
+			best, most = p.HarmLev, votes[p.HarmLev]
+		}
+	}
+	return best
+}
+
 func (r *reader) headFor(code, harmLev int) model.NoteheadKind {
 	for _, p := range r.doc.Others.PercNotes {
 		if p.Part != "" || p.NoteType != code || p.HarmLev != harmLev {

@@ -227,3 +227,72 @@ func equalInts(a, b []int) bool {
 	}
 	return true
 }
+
+// A tambourine on a staff of one line, ruled by hand, with its notes
+// keeping a place -4 that no layout gives a tambourine: Finale prints them
+// on the line, where the layouts put it, and so is it read.
+const enigmaTambourine = `<?xml version="1.0" encoding="UTF-8"?>
+<finale version="27.4" xmlns="http://www.makemusic.com/2012/finale">
+  <others>
+    <instUsed cmper="0" inci="0"><inst>1</inst></instUsed>
+    <staffSpec cmper="1">
+      <customStaff><staffLine>13</staffLine></customStaff>
+      <notationStyle>percussion</notationStyle><defaultClef>12</defaultClef>
+    </staffSpec>
+    <measSpec cmper="1"><beats>4</beats><divbeat>1024</divbeat></measSpec>
+    <frameSpec cmper="1" inci="0"><startEntry>1</startEntry><endEntry>2</endEntry></frameSpec>
+    <percussionNoteInfo cmper="1" inci="0"><percNoteType>7</percNoteType><harmLev>7</harmLev><closedNotehead>57508</closedNotehead></percussionNoteInfo>
+    <percussionNoteInfo cmper="2" inci="0"><percNoteType>7</percNoteType><harmLev>6</harmLev><closedNotehead>57508</closedNotehead></percussionNoteInfo>
+    <percussionNoteInfo cmper="3" inci="0"><percNoteType>7</percNoteType><harmLev>7</harmLev><closedNotehead>57508</closedNotehead></percussionNoteInfo>
+    <percussionNoteInfo cmper="3" inci="1"><percNoteType>9</percNoteType><harmLev>11</harmLev><closedNotehead>57513</closedNotehead></percussionNoteInfo>
+  </others>
+  <details>
+    <gfhold cmper1="1" cmper2="1"><clefID>12</clefID><frame1>1</frame1></gfhold>
+    <percussionNoteCode entnum="1" inci="0"><noteID>1</noteID><noteCode>7</noteCode></percussionNoteCode>
+    <percussionNoteCode entnum="2" inci="0"><noteID>1</noteID><noteCode>9</noteCode></percussionNoteCode>
+  </details>
+  <entries>
+    <entry entnum="1" prev="0" next="2">
+      <dura>2048</dura><numNotes>1</numNotes><isValid/><isNote/>
+      <note id="1"><harmLev>-4</harmLev><harmAlt>1</harmAlt></note>
+    </entry>
+    <entry entnum="2" prev="1" next="0">
+      <dura>2048</dura><numNotes>1</numNotes><isValid/><isNote/>
+      <note id="1"><harmLev>11</harmLev><harmAlt>0</harmAlt></note>
+    </entry>
+  </entries>
+</finale>`
+
+func TestAOneLineDrumStaff(t *testing.T) {
+	score, err := Import(bytes.NewReader(fixture(t, enigmaTambourine)))
+	if score == nil {
+		t.Fatalf("nothing was read: %v", err)
+	}
+	if err != nil {
+		t.Errorf("something was reported as not read: %v", err.(*PartialError).Skipped)
+	}
+	p := score.Parts[0]
+	if p.StaffLines != 1 {
+		t.Errorf("the staff is ruled with %d lines, want one", p.StaffLines)
+	}
+	els := p.Measures[0].Voices[0].Elements
+	// On the line, where two of the three layouts put the tambourine.
+	if got := els[0].(*model.Note).Pitch; got != (model.Pitch{Step: model.StepC, Octave: 4}) {
+		t.Errorf("the tambourine is written at %s, want on the middle line", spell(got))
+	}
+	// A note whose own place is one its layout gives it stays there.
+	if got := els[1].(*model.Note); got.Pitch != (model.Pitch{Step: model.StepG, Octave: 4}) ||
+		got.Head != model.HeadX {
+		t.Errorf("the cymbal is %s with a %v head, want the top line and a cross", spell(got.Pitch), got.Head)
+	}
+}
+
+func TestStavesRuledOtherwiseAreDrawnWithFiveAndSaid(t *testing.T) {
+	r := &reader{skipped: map[string]int{}}
+	if n := customLines([]int{11, 12, 13, 14, 15}, r); n != 0 || len(r.skipped) != 0 {
+		t.Errorf("an ordinary staff ruled by hand came out %d lines, reported %v", n, r.skipped)
+	}
+	if n := customLines([]int{12, 14}, r); n != 0 || len(r.skipped) != 1 {
+		t.Errorf("two lines came out %d, reported %v", n, r.skipped)
+	}
+}

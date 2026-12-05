@@ -10,6 +10,8 @@
 
 package model
 
+import "errors"
+
 // Pairing a tab staff with a staff of pitches.
 //
 // A Guitar Pro file is tablature and nothing else: every track it holds
@@ -83,6 +85,65 @@ func (s *Score) PairWithNotation() int {
 		added++
 	}
 	return added
+}
+
+// PairWithTab puts a tablature under staff i, showing that staff's music
+// in the tuning given, and joins the two the way a guitar part is printed.
+//
+// The other way round from PairWithNotation and the same shape when it is
+// done: the staff of pitches goes on holding the music and the tab under it
+// holds none, so a note written on either is a note on both and there is
+// nothing to keep in step. Nothing is transcribed — a pitch is a fret on a
+// string in a given tuning, which the engraver reads off as it draws, and a
+// note somebody later moves to another string says so on the note.
+//
+// Refused, in words, for a staff it makes no sense for: one that is a tab
+// already, one that has one, a drum's, and one that is itself the second
+// writing of another.
+func (s *Score) PairWithTab(i int, tab *Tablature) error {
+	switch {
+	case s == nil || i < 0 || i >= len(s.Parts) || s.Parts[i] == nil:
+		return errors.New("no such staff")
+	case tab == nil:
+		return errors.New("a tablature needs a tuning")
+	}
+	p := s.Parts[i]
+	switch {
+	case p.MirrorOf != nil:
+		return errors.New("that staff is already the tablature of the one above it")
+	case p.Tab != nil:
+		return errors.New("that staff is written as tablature already")
+	case p.Clef == Percussion:
+		return errors.New("a drum staff has no pitches to write a tablature of")
+	case s.mirroredBy(i) >= 0:
+		return errors.New("that staff has its tablature already")
+	}
+
+	below := *p
+	below.Name = "" // named once, over the pair
+	below.Tab = tab
+	below.Measures = nil
+	below.Hidden = false
+	at := i
+	below.MirrorOf = &at
+
+	s.Parts = append(s.Parts, nil)
+	copy(s.Parts[i+2:], s.Parts[i+1:])
+	s.Parts[i+1] = &below
+	ShiftStaffIndexes(s, i+1, 1)
+	// A family the staff was the last of takes the tab in with it: left
+	// outside, the guitar's bracket ended between the guitar and its own
+	// tablature.
+	for g := range s.Groups {
+		if s.Groups[g].Last == i && s.Groups[g].First < i {
+			s.Groups[g].Last = i + 1
+		}
+	}
+	s.Groups = append(s.Groups, StaffGroup{
+		First: i, Last: i + 1, Symbol: GroupLine,
+		Barlines: true, Name: p.Name,
+	})
+	return nil
 }
 
 // mirroredBy is the staff showing staff i's music a second way, or -1.

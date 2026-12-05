@@ -1012,6 +1012,9 @@ const MESSAGES = {
   // calls it in the list of the five agréments in his chapter XIV:
   // "La petite note — en italien, appoggiatura".
   "Notation above the tab": "Portée au-dessus de la tablature",
+  "Tablature below this staff…": "Tablature sous cette portée…",
+  "Tuned as": "Accordée en",
+  "The staff keeps its notes and the tablature shows the same music: write on either and it is written on both.": "La portée garde ses notes et la tablature montre la même musique : ce qui est écrit sur l’une est écrit sur les deux.",
   "Add a grace note": "Ajouter une petite note",
   "Grace notes from selection": "Petites notes à partir de la sélection",
   "Appoggiaturas from selection": "Appoggiatures à partir de la sélection",

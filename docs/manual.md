@@ -467,7 +467,13 @@ for what each part wants of its own page.
 ## Guitar, tab and drums
 
 <span class="menu-path">Staff → Write as tablature…</span> turns a staff into
-tab with a tuning. **Chord builder…** gives you a fretboard to click
+tab with a tuning. To have both — the notes and the tab under them, as guitar
+music is printed — <span class="menu-path">Staff → Tablature below this
+staff…</span> adds the tab beneath the staff the cursor is on, and
+<span class="menu-path">Staff → Notation above the tab</span> adds the staff
+over a tab. Either way the pair is one line of music written twice and held
+once: a note written on the staff is a fret on the tab as it is written, and
+a fret typed on the tab is a note on the staff. **Chord builder…** gives you a fretboard to click
 fingerings onto; **Tab transposition…** handles an instrument that sounds
 somewhere other than where it reads. Notes move between strings with
 <span class="menu-path">Staff → Move note to the string above / below</span>.

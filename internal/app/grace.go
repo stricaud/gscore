@@ -443,6 +443,55 @@ func topStepOf(clef model.Clef, el model.Element) int {
 	return 0
 }
 
+// handlePairTab puts a tablature under a staff of pitches.
+//
+//	POST /api/pairtab?part=1&tuning=guitar
+//
+// What handlePairNotation does, the other way up: somebody who has written
+// a guitar part on a staff and wants the tab under it had only "write as
+// tablature", which turns the staff into a tab and takes the notation
+// away. This adds the second writing and keeps the first, with the music
+// held once: see model.PairWithTab.
+//
+// The tuning is the one asked for, or the instrument's own where the staff
+// says what it is, or a guitar's — which is what most tablature is for.
+func (a *App) handlePairTab(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	q := r.URL.Query()
+	part, err := strconv.Atoi(q.Get("part"))
+	if err != nil {
+		http.Error(w, "say which staff, as part=", http.StatusBadRequest)
+		return
+	}
+	a.lock()
+	defer a.mu.Unlock()
+	if part < 0 || part >= len(a.score.Parts) {
+		http.Error(w, "no such staff", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(q.Get("tuning"))
+	if name == "" {
+		name = model.DefaultTuning(a.score.Parts[part].Sound)
+	}
+	if name == "" {
+		name = "guitar"
+	}
+	tab, ok := model.TuningNamed(name)
+	if !ok {
+		http.Error(w, "no tuning called "+name+" — /api/tunings lists them",
+			http.StatusBadRequest)
+		return
+	}
+	if err := a.score.PairWithTab(part, tab); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]any{"status": "ok", "at": part + 1, "tuning": name})
+}
+
 // handlePairNotation puts a staff of pitches above every staff written as
 // tablature alone.
 //

@@ -2516,6 +2516,45 @@ paths:
         "200": { $ref: "#/components/responses/Status" }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/pairtab:
+    post:
+      tags: [write]
+      summary: A tablature under a staff of pitches
+      description: >
+        Puts a tablature under one staff, showing that staff's music, and
+        joins the pair with a rule and run-through barlines. The staff goes
+        on holding the notes and the tablature holds none, so a note written
+        on either is written on both: a note on the staff is a fret on the
+        tab, and a fret typed on the tab is a note on the staff.
+
+
+        The other way up from /api/pairnotation. Refused for a staff that is
+        a tablature already, one that has one, and a drum staff.
+      parameters:
+        - name: part
+          in: query
+          required: true
+          description: The staff to put the tablature under, counted from 0.
+          schema: { type: integer }
+        - name: tuning
+          in: query
+          description: >-
+            The tuning, by one of the names /api/tunings lists. Without it,
+            the instrument's own where the staff says what it is, and a
+            guitar's otherwise.
+          schema: { type: string }
+      responses:
+        "200":
+          description: Where the tablature now is, and its tuning.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  at: { type: integer }
+                  tuning: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+
   /api/pairnotation:
     post:
       tags: [write]

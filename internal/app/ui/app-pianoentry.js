@@ -2120,6 +2120,54 @@ async function pairNotation() {
     : `Notation added above ${d.added} tab staves`);
 }
 
+// pairTabDialog puts a tablature under the staff the cursor is on.
+//
+// The other way up from pairNotation, and what was missing: a guitar part
+// written on a staff had only "Write as tablature…" to go to, which turns
+// the staff into a tab and takes the notation away. This keeps the staff
+// and adds the tab beneath it, joined as one instrument, with the music
+// held once — so a note written on the staff is a fret on the tab the
+// moment it is written, and a fret typed on the tab is a note on the staff.
+async function pairTabDialog() {
+  const part = state.selection?.part ?? 0;
+  const staff = state.info?.parts?.[part];
+  if (!staff) return;
+  // Said before the tuning is asked for, where the answer would be no
+  // whatever the tuning: the question would be a question about nothing.
+  const has = (state.info?.parts || []).some((p) => p.mirrorOf === part);
+  if (staff.tab || staff.mirrorOf !== undefined && staff.mirrorOf !== null || has) {
+    status(has ? "That staff has its tablature already"
+      : "That staff is a tablature already — put the cursor on a staff of pitches");
+    return;
+  }
+  const tunings = await (await fetch("/api/tunings")).json();
+  // The instrument's own where its name says which it is: a bass is not
+  // offered a guitar's six strings first.
+  const called = ((staff.instrument || "") + " " + (staff.name || "")).toLowerCase();
+  const own = tunings.find((t) => called.includes(t.name.toLowerCase())) ||
+    tunings.find((t) => called.includes(t.name.toLowerCase().split(" ")[0]));
+  const v = await ask({
+    title: `Tablature below ${staffTitle(state.info, part)}`,
+    label: "Tuned as",
+    value: own ? own.name : "guitar",
+    // On one line, as the French is looked up by the whole of it.
+    note: "The staff keeps its notes and the tablature shows the same music: write on either and it is written on both.",
+    search: true,
+    options: tunings.map((t) => ({
+      value: t.name, label: `${t.name} — ${t.strings.join(" ")}`,
+    })),
+  });
+  if (v === null) return;
+  const res = await fetch(`/api/pairtab?part=${part}&tuning=${encodeURIComponent(v)}`,
+                          { method: "POST" });
+  if (!res.ok) {
+    status("Could not add it: " + (await res.text()).trim());
+    return;
+  }
+  await refreshScore();
+  status("Tablature added below — a note written on either staff is written on both");
+}
+
 // setGrace turns the notes picked up into the small ones leaning on the note
 // written after them.
 //

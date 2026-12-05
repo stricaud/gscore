@@ -1861,6 +1861,7 @@ async function action(name) {
     case "add-staff": await addStaffDialog(); break;
     case "add-grand-staff": await addGrandStaff(); break;
     case "pair-notation": await pairNotation(); break;
+    case "pair-tab": await pairTabDialog(); break;
     case "remove-staff": await removeStaff(); break;
     case "hide-staff": await toggleStaffShown(); break;
     case "show-all-staves": await showAllStaves(); break;

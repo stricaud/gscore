@@ -1591,6 +1591,7 @@ const MENU_ICONS = {
   // exactly the difference between this entry and the one above it.
   "symbol-picture": "\ueb1b",      // elecCamera
   "pair-notation": "\ue014",       // staff5Lines
+  "pair-tab": "\ue06d",            // 6stringTabClef
   "group-brace": "\ue000",         // brace
   "group-bracket": "\ue002",       // bracket
 

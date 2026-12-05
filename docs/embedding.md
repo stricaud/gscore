@@ -220,6 +220,30 @@ A page that writes music into itself later can engrave it with
 There is a page about all of this, with the snippet written for you as you
 type, at [stricaud.github.io/gscore/embed.html](https://stricaud.github.io/gscore/embed.html).
 
+## The script from a CDN
+
+`embed.js` is one small file, and [jsDelivr](https://www.jsdelivr.com/)
+serves any file of a public GitHub repository, so there is nothing to
+publish and nothing to set up:
+
+```html
+<script src="https://cdn.jsdelivr.net/gh/stricaud/gscore@latest/web/site/embed.js"
+        data-app="https://stricaud.github.io/gscore/app/"></script>
+```
+
+`@latest` follows the newest release. Put a release tag there instead —
+`@v` and the number on the [releases page](https://github.com/stricaud/gscore/releases) —
+and the script a page loads never changes under it, which is what a page
+that has to go on working wants.
+
+`data-app` is needed here and says where gscore itself is. The script only
+makes the frames; what runs in them is the editor, several megabytes of
+WebAssembly, and that is not on jsDelivr. It cannot be: a CDN that mirrors
+repositories sends an HTML page as plain text, on purpose, so that nobody
+hosts a site there, and the editor is a page. So the frames point at the
+copy published on GitHub Pages — which is itself served from a CDN — or at
+a copy of your own, built with `make web`.
+
 ## On the same page rather than in a frame
 
 If you are serving gscore's files yourself and want it in the page rather than

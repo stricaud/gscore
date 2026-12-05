@@ -89,7 +89,7 @@ function panel(d) {
       return made.get(sel);
     },
   };
-  const names = ["drawHarmonics", "harmStaves", "staffName"];
+  const names = ["drawHarmonics", "harmStaves", "staffName", "uprightSigns"];
   const body = names.map((n) => grab(n)).join("\n") + "\nreturn { drawHarmonics };";
   new Function(...Object.keys(scope), body)(...Object.values(scope)).drawHarmonics(d);
   return made;
@@ -105,7 +105,8 @@ test("one staff is named once, in the head", () => {
     "the head does not say what is being read and when");
   assert.ok(!/Piano/.test(made.get("#harm-where").innerHTML),
     "the staff is repeated beside every note, which on one staff is noise");
-  assert.match(made.get("#harm-where").innerHTML, /C♯4/, "the notes are not listed");
+  // As they read, the markup aside: a sharp is stood upright inside its name.
+  assert.match(made.get("#harm-where").innerHTML.replace(/<[^>]*>/g, ""), /C♯4/, "the notes are not listed");
 });
 
 test("a chord across two staves names the staff beside each note", () => {
@@ -116,7 +117,7 @@ test("a chord across two staves names the staff beside each note", () => {
   assert.match(made.get("#harm-staff").textContent, /Piano · voice 2/,
     "the head does not name both staves");
   const where = made.get("#harm-where").innerHTML;
-  assert.match(where, /C♯4<\/em> <span class="harm-on">\(Piano\)/,
+  assert.match(where, /C<span class="sign">♯<\/span>4<\/em> <span class="harm-on">\(Piano\)/,
     "the first note does not say which staff it is on");
   assert.match(where, /\(voice 2\)/, "nor does the second");
 });

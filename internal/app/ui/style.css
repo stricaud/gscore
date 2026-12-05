@@ -2744,6 +2744,9 @@ dialog.wide { max-width: 640px; }
 #harm-thick[hidden] { display: none; }
 
 /* The staff a note is on, where the chord is spread over several. */
+/* A sharp or a flat in a name set in italics: upright, which is the one the
+   text face has. See uprightSigns. */
+#harm-where .sign { font-style: normal; }
 .harm-on { color: var(--muted); font-size: calc(12px * var(--ui-scale)); }
 
 #harm-spectrum { margin: 6px 0; }

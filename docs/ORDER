@@ -22,11 +22,13 @@ manual
 voices
 curl
 scanned-pages
+pdf
 embedding
 symbols
 
 == Under the hood
 (How Gscore works inside, and why. Written for anybody changing it.)
+architecture
 gscore-format
 finale-mus
 engraving-layout

@@ -79,6 +79,17 @@ async function refreshHarmonics() {
   drawHarmonics(d);
 }
 
+// uprightSigns is a note's name as markup, with its sharp or flat stood
+// upright where the name is slanted.
+//
+// The names are set in italics and the system's text face has no italic
+// sharp: asked for one, a browser goes looking through other fonts and
+// some of them come back with something else entirely — a block of lines
+// where the sign should be. Upright, the sign is the one the face has.
+function uprightSigns(name) {
+  return escapeHTML(name).replace(/[\u266d-\u266f]/g, (sign) => `<span class="sign">${sign}</span>`);
+}
+
 // staffName is what a staff is called, by the number the analysis gives it.
 function staffName(staves, part) {
   return (staves || [])[part] || `Staff ${(part || 0) + 1}`;
@@ -133,7 +144,7 @@ function drawHarmonics(d) {
       const on = spread
         ? ` <span class="harm-on">(${escapeHTML(staffName(staves, n.part))})</span>`
         : "";
-      return `<em style="color:${colour}">${escapeHTML(n.name)}</em>${on}`;
+      return `<em style="color:${colour}">${uprightSigns(n.name)}</em>${on}`;
     });
     where.innerHTML = names.length ? names.join(" ") : "Nothing is sounding there.";
   }

@@ -51,6 +51,11 @@ type Options struct {
 	// Grid is the finest step a note may start on or last for: the shortest
 	// note somebody means to play. A sixteenth, typically.
 	Grid model.Duration
+	// Line says the take is one line of melody — a voice, a whistle, a
+	// flute — and never a chord. Two notes that land on the same step are
+	// then one note too many and not a chord: the one held longer is the
+	// one that was meant, and the other a slide into it.
+	Line bool
 }
 
 // Event is a stretch of the take as it is meant: a chord, a note, or a rest
@@ -87,6 +92,10 @@ func Quantize(notes []Played, o Options) []Event {
 	type chord struct {
 		at, end int
 		keys    map[int]bool
+		// held is how long the longest key of it was held, for a line,
+		// where only that one is kept.
+		held float64
+		key  int
 	}
 	byStep := map[int]*chord{}
 	for _, n := range notes {
@@ -100,10 +109,17 @@ func Quantize(notes []Played, o Options) []Event {
 		}
 		c := byStep[at]
 		if c == nil {
-			c = &chord{at: at, end: end, keys: map[int]bool{}}
+			c = &chord{at: at, end: end, keys: map[int]bool{}, held: -1}
 			byStep[at] = c
 		}
-		c.keys[n.Key] = true
+		if o.Line {
+			if held := n.Off - n.On; held > c.held {
+				c.held, c.key = held, n.Key
+				c.keys = map[int]bool{n.Key: true}
+			}
+		} else {
+			c.keys[n.Key] = true
+		}
 		if end > c.end {
 			c.end = end
 		}

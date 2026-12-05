@@ -181,3 +181,21 @@ func TestPlayedToWrittenEndToEnd(t *testing.T) {
 		t.Errorf("Twinkle was written as %s", got)
 	}
 }
+
+func TestALineOfMelodyIsNeverAChord(t *testing.T) {
+	// A voice scooping up into each note: a short slide a semitone under
+	// it, landing on the same step as the note it leads to.
+	sung := []Played{
+		{58, 0.0, 0.04}, {60, 0.03, 0.46},
+		{63, 0.49, 0.53}, {64, 0.52, 0.95},
+	}
+	line := at120
+	line.Line = true
+	if s := say(Quantize(sung, line)); s != "60@0/4 64@4/4" {
+		t.Errorf("a voice came out as %s", s)
+	}
+	// From a keyboard the same timings are chords, as they would be.
+	if s := say(Quantize(sung, at120)); s != "58+60@0/4 63+64@4/4" {
+		t.Errorf("a keyboard came out as %s", s)
+	}
+}

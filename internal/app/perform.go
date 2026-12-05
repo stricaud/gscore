@@ -40,6 +40,9 @@ type takeDoc struct {
 	Unit  string           `json:"unit"`
 	Grid  string           `json:"grid"`
 	Notes []perform.Played `json:"notes"`
+	// Line says it is one line of melody — sung, whistled, through the
+	// microphone — and so never a chord.
+	Line bool `json:"line,omitempty"`
 }
 
 // partBars is a staff's bars from one onwards, as package perform asks
@@ -116,7 +119,7 @@ func (a *App) handlePerform(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no such bar", http.StatusBadRequest)
 		return
 	}
-	events := perform.Quantize(doc.Notes, perform.Options{BPM: doc.BPM, Unit: unit, Grid: grid})
+	events := perform.Quantize(doc.Notes, perform.Options{BPM: doc.BPM, Unit: unit, Grid: grid, Line: doc.Line})
 	bars := perform.Lay(events, grid, partBars{p: p, first: doc.Measure})
 	if len(bars) == 0 {
 		http.Error(w, "nothing in the take could be written", http.StatusBadRequest)

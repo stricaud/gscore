@@ -194,6 +194,8 @@ async function main() {
     // How far behind the sound is, where the browser will not say and
     // somebody has measured it. See outputLag.
     state.playLag = Number(kept.playLag) || 0;
+    state.micLag = Number(kept.micLag) || 0;
+    state.micMeasured = !!kept.micMeasured;
     // Whether a note is sounded as it is written. On unless it has been
     // turned off: see soundAsWritten.
     state.entrySound = kept.entrySound !== false;

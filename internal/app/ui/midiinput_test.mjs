@@ -201,9 +201,12 @@ test("only one keyboard is listened to at a time", () => {
 });
 
 test("the menu entry is there, live, and in French", () => {
-  const m = html.match(/data-action="midi-input"[^>]*>/);
-  assert.ok(m, "no MIDI menu entry");
+  // One entry for every way of playing notes in: see playin_test.
+  const m = html.match(/data-action="play-in"[^>]*>/);
+  assert.ok(m, "no entry to play notes in");
   assert.ok(!m[0].includes("disabled"));
+  assert.match(src, /case "play-in": await playInDialog\(\)/);
+  assert.ok(fr.includes('"Play notes in…":'), "no French for the entry");
+  // The command by its old name still works, for a script or a key.
   assert.match(src, /case "midi-input": await midiDialog\(\)/);
-  assert.ok(fr.includes('"MIDI keyboard…":'), "no French for the entry");
 });

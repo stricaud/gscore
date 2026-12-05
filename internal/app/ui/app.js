@@ -1880,9 +1880,12 @@ async function action(name) {
     case "staff-up": await moveStaff(-1); break;
     case "staff-down": await moveStaff(1); break;
     case "page-setup": await pageSetupDialog(); break;
+    case "play-in": await playInDialog(); break;
     case "midi-input": await midiDialog(); midiTick(); break;
     case "voice-input": if (voiceIn.on) stopVoice(); else await startVoice(); break;
     case "record-take": if (take.on) await finishTake(); else await startTake(); break;
+    case "record-take-mic": if (take.on) await finishTake(); else await startTake("mic"); break;
+    case "mic-timing": if (!take.on) await micTiming(); break;
     case "tab": await tabDialog(); break;
     case "chord-builder": await chordBuilderDialog(); break;
     case "tab-transposition": await tabMoveDialog(); break;

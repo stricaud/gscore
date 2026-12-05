@@ -74,9 +74,11 @@ test("it writes through the door a MIDI key does, and never as a chord", () => {
 });
 
 test("the entry, the bar and its words are on the page, in French too", () => {
-  assert.match(html, /data-action="voice-input"><span>Sing or whistle notes in<\/span><kbd id="voice-tick"><\/kbd>/);
+  // Reached through Play ▸ Play notes in…, by choosing the microphone and
+  // one note at a time: see playin_test.
+  assert.ok(grab("playInDialog").includes("await startVoice();"));
   assert.match(html, /<div id="voicebar" hidden>[\s\S]*?id="voice-heard"[\s\S]*?<select id="voice-shift">[\s\S]*?value="-2">two octaves lower[\s\S]*?id="voice-stop"/);
-  for (const s of ["Sing or whistle notes in", "Write it", "an octave lower", "two octaves lower",
+  for (const s of ["Write it", "an octave lower", "two octaves lower",
     "Stop listening", "The length is the toolbar's."]) {
     assert.ok(i18n.includes(`"${s}":`), `${s} has no French`);
   }

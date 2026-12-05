@@ -206,6 +206,13 @@ type settings struct {
 	// machine through the speakers needs a different one.
 	PlayLag int `json:"playLag,omitempty"`
 
+	// MicLag is how much later than it happened the microphone has a sound,
+	// in milliseconds, as measured by clapping along with the click: what
+	// is taken off every note recorded in time through it. Nought, with
+	// MicMeasured false, is not measured yet.
+	MicLag      int  `json:"micLag,omitempty"`
+	MicMeasured bool `json:"micMeasured,omitempty"`
+
 	// NoEntrySound stops gscore sounding a note as it is written.
 	//
 	// On by default, which is why this is the negative of it. Hearing what
@@ -639,6 +646,15 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 			}
 			s.PlayLag = n
 		}
+		if v, ok := r.URL.Query()["micLag"]; ok && len(v) > 0 {
+			n, err := strconv.Atoi(v[0])
+			if err != nil || n < -500 || n > 1000 {
+				http.Error(w, "the microphone's delay is a whole number of "+
+					"milliseconds between -500 and 1000", http.StatusBadRequest)
+				return
+			}
+			s.MicLag, s.MicMeasured = n, true
+		}
 		if v, ok := r.URL.Query()["movements"]; ok && len(v) > 0 {
 			switch v[0] {
 			case "tabs", "together":
@@ -749,6 +765,8 @@ func (a *App) handleSettings(w http.ResponseWriter, r *http.Request) {
 		"reviewColours":    ReviewColourMap(),
 		"uiScale":          UIScale(),
 		"playLag":          PlayLag(),
+		"micLag":           loadSettings().MicLag,
+		"micMeasured":      loadSettings().MicMeasured,
 	})
 }
 

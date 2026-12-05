@@ -11,10 +11,13 @@
 package app
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 
 	takes "github.com/stricaud/gscore/internal/recording"
@@ -179,4 +182,83 @@ func (a *App) handlePitch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"hz": hz, "key": key, "cents": cents, "name": keyName(key),
 	})
+}
+
+// handleListen reads a passage recorded through the microphone: the notes
+// in it and when each started, or with what=onsets the moments anything
+// started at all — the claps the delay of the microphone is measured by.
+//
+// The body is the recording — 16-bit, little-endian, mono — at the rate the
+// query gives. Times in the answer are seconds from its first sample.
+func (a *App) handleListen(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	rate, err := strconv.Atoi(r.URL.Query().Get("rate"))
+	if err != nil || rate < 8000 || rate > 192000 {
+		http.Error(w, "a recording has to say what rate it was made at, "+
+			"between 8000 and 192000", http.StatusBadRequest)
+		return
+	}
+	// Ten minutes at 48k is fifty-odd megabytes: a take is a minute or two.
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 64<<20))
+	if err != nil {
+		http.Error(w, "the recording could not be read: "+err.Error(),
+			http.StatusBadRequest)
+		return
+	}
+	data := make([]int16, len(raw)/2)
+	for i := range data {
+		data[i] = int16(binary.LittleEndian.Uint16(raw[2*i:]))
+	}
+	if r.URL.Query().Get("what") == "onsets" {
+		onsets := takes.Onsets(data, rate)
+		if onsets == nil {
+			onsets = []float64{}
+		}
+		writeJSON(w, map[string]any{"onsets": onsets})
+		return
+	}
+	notes := takes.Notes(data, rate)
+	a.keepLastTake(data, rate)
+	if notes == nil {
+		notes = []takes.Heard{}
+	}
+	writeJSON(w, map[string]any{"notes": notes})
+}
+
+// lastTakeName is where the last passage read through the microphone is
+// kept, in the system's temporary folder: one file, written over by the
+// next, so that a take that came out wrong can be sent to whoever is
+// working on how takes are read.
+const lastTakeName = "gscore-last-take.wav"
+
+// keepLastTake writes a recording as a WAV file in the temporary folder.
+// Only where gscore runs on this machine and has a disk; nothing is said if
+// it cannot.
+func (a *App) keepLastTake(data []int16, rate int) {
+	a.mu.RLock()
+	local, page := a.local, a.inBrowser
+	a.mu.RUnlock()
+	if !local || page || len(data) == 0 {
+		return
+	}
+	var buf bytes.Buffer
+	size := len(data) * 2
+	put := func(v any) { binary.Write(&buf, binary.LittleEndian, v) }
+	buf.WriteString("RIFF")
+	put(uint32(36 + size))
+	buf.WriteString("WAVEfmt ")
+	put(uint32(16))
+	put(uint16(1)) // PCM
+	put(uint16(1)) // mono
+	put(uint32(rate))
+	put(uint32(rate * 2))
+	put(uint16(2))
+	put(uint16(16))
+	buf.WriteString("data")
+	put(uint32(size))
+	put(data)
+	_ = os.WriteFile(filepath.Join(os.TempDir(), lastTakeName), buf.Bytes(), 0o644)
 }

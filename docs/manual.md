@@ -542,28 +542,34 @@ counts the beat the way a musician does: 6/8 clicks twice in a bar, not six
 times, and a one-beat pickup gets one click rather than four. It is off until
 you ask for it and then remembered between sessions.
 
-**MIDI keyboard…** plays music *in*: a key pressed writes a note at the
-cursor.
+**Play notes in…** is every way of playing music in, in one window. Choose
+where the notes come from — a MIDI keyboard, or the microphone to sing,
+whistle or play into — and how:
 
-**Record in time…** plays a passage in with its rhythm. Put the cursor in the
-bar to start from and choose the shortest note you mean to play in the
-toolbar — an eighth for a tune, a sixteenth for something busier. A bar of
-clicks counts in at the score's tempo, the click goes on while you play, and
-**Stop and write** (or Esc) writes what you played from the start of that
-bar, over what was there: each note on the nearest step, keys played
-together as chords, notes tied over barlines, and a rest wherever you left a
-beat or more of silence. One Undo takes the whole take back. It needs a MIDI
-keyboard for now; the microphone will follow.
+- **One note at a time.** Each note you play is written at the cursor with the
+  length chosen in the toolbar, and the cursor moves on. Keys pressed
+  together on a keyboard are a chord. Through the microphone, a note is
+  written once it has been held steady for a moment; to write the same note
+  twice, take a breath between them.
+- **In time, with the click.** Put the cursor in the bar to start from and
+  choose under **Shortest note** the quickest note you mean to play: a
+  sixteenth unless you change it. A bar of clicks
+  counts in at the score's tempo; play the passage, then press Esc or
+  **Stop and write**. It is written from the start of that bar, over what was
+  there: each note on the nearest step, notes tied over barlines, and a rest
+  wherever you left a beat or more of silence. One Undo takes it back.
+  Through the microphone it is one line of melody and never chords. The
+  rhythm is read against the click, so play with it: a recording played
+  into the microphone keeps its own tempo, not the score's, and its notes
+  land between the clicks.
 
-**Sing or whistle notes in** does the same with the microphone. Sing,
-whistle or play one note at a time: once it has been held steady for a
-moment it is written at the cursor, with the length the toolbar is holding,
-and the cursor moves on. Moving to another note writes that one; to write
-the same note twice, stop for a breath between them. A bar along the bottom
-shows what is being heard. Its **Write it** setting moves everything an
-octave or two down, which is where a whistle belongs. Notes are not played
-back as they are written while it listens, because the microphone would
-hear them.
+With the microphone, **Write it** moves everything an octave or two down,
+which is where a whistle belongs. The first take in time through the
+microphone asks you to clap on eight clicks, to learn how late your
+microphone hears; **Check the microphone's delay…** does it again when the
+microphone or the headphones change. Headphones are best, so that the
+microphone does not hear the click. The window opens on what you chose last,
+and the mark beside the menu entry says something is listening.
 
 ## How the page is laid out
 

@@ -28,13 +28,24 @@ const grab = (name) => {
   return m[0];
 };
 
-test("the finest note is the toolbar's, between a quarter and a thirty-second", () => {
+test("the finest note is the one chosen, a sixteenth unless otherwise, never the toolbar's", () => {
   const takeGrid = new Function(grab("takeGrid") + "\nreturn takeGrid;")();
-  assert.equal(takeGrid("sixteenth"), "1/16");
-  assert.equal(takeGrid("eighth"), "1/8");
-  assert.equal(takeGrid("whole"), "1/4");
-  assert.equal(takeGrid("64th"), "1/32");
-  assert.equal(takeGrid("nonsense"), "1/16");
+  assert.equal(takeGrid("16"), "1/16");
+  assert.equal(takeGrid("8"), "1/8");
+  assert.equal(takeGrid("4"), "1/4");
+  assert.equal(takeGrid("32"), "1/32");
+  assert.equal(takeGrid(null), "1/16");
+  assert.equal(takeGrid("64"), "1/16");
+  // A quarter in the toolbar, for writing a note at a time, does not round
+  // every quick note of a take to a quarter.
+  assert.ok(!src.includes("takeGrid(state.tool.duration)"));
+  assert.ok(grab("finishTake").includes("grid: take.grid,"));
+  // Chosen in the window, shown for a take in time only, and remembered.
+  const dlg = grab("playInDialog");
+  assert.ok(dlg.includes('take.grid = takeGrid(grid.value);'));
+  assert.ok(dlg.includes('remember("playInGrid", grid.value);'));
+  assert.match(html, /<div id="playin-time" hidden>[\s\S]*?<select id="playin-grid">[\s\S]*?value="16">Sixteenth/);
+  assert.ok(i18n.includes('"Shortest note":'));
 });
 
 test("each key is noted down and up against the first beat as it is heard", () => {
@@ -67,9 +78,9 @@ test("keys go to the take while it records, presses and releases, from both kind
 });
 
 test("the entry, the bar and their words are on the page, in French too", () => {
-  assert.match(html, /data-action="record-take"><span>Record in time…<\/span>/);
+  assert.ok(grab("playInDialog").includes('await startTake("midi");'));
   assert.match(html, /<div id="takebar" hidden>[\s\S]*?id="take-where"[\s\S]*?id="take-stop"/);
-  for (const s of ["Record in time…", "Count-in", "Stop and write",
+  for (const s of ["Count-in", "Stop and write",
     "Recorded {notes} notes into {bars} bars — Undo takes it back"]) {
     assert.ok(i18n.includes(`"${s}":`), `${s} has no French`);
   }

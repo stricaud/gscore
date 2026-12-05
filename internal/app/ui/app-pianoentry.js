@@ -395,8 +395,159 @@ async function nativeMidiDialog() {
 // midiTick is the mark beside the menu entry, so the menu says whether
 // anything is being listened to.
 function midiTick() {
-  const el = $("#midi-tick");
-  if (el) el.textContent = listeningTo() ? "\u2713" : "";
+  playInTick();
+}
+
+/* ---------- playing notes in: the one window ---------- */
+
+/*
+ * Every way of playing music in, chosen in one place.
+ *
+ * Two questions, and they are the same two whatever the instrument: where
+ * the notes come from — a MIDI keyboard, or the microphone — and whether
+ * each note is written as it is played, with the length the toolbar holds,
+ * or a passage is played in time against the click and its rhythm written
+ * too. They were five menu entries, one for each answer and one for the
+ * microphone's timing, and five entries for one idea is a menu nobody can
+ * read. So it is one entry, and this window asks the two questions.
+ */
+
+// setMidiPort listens to one keyboard, by its id, or to none.
+function setMidiPort(id) {
+  midiIn.portId = id || null;
+  midiIn.chord = null;
+  if (nativeMidi()) postToApplication("midi-listen:" + (id || ""));
+  else listenToMidi(id || null);
+  midiTick();
+}
+
+// playInTick is the mark beside the menu entry: something is listening.
+function playInTick() {
+  const el = $("#playin-tick");
+  if (el) el.textContent = listeningTo() || voiceIn.on ? "✓" : "";
+}
+
+// playInSources is every keyboard there is, as the window offers them.
+async function playInSources() {
+  if (nativeMidi()) return nativeSources();
+  if (!webMidi()) return [];
+  try {
+    await openMidi();
+  } catch (_) {
+    return [];
+  }
+  readMidiPorts();
+  return midiIn.inputs.map((i) => ({ id: i.id, name: i.name, manufacturer: i.manufacturer || "" }));
+}
+
+async function playInDialog() {
+  if (take.on) {
+    await finishTake();
+    return;
+  }
+  const dlg = $("#playin");
+  const from = $("#playin-from");
+  const micRow = $("#playin-mic");
+  const shift = $("#playin-shift");
+  const note = $("#playin-note");
+  const sources = await playInSources();
+
+  from.innerHTML = "";
+  const add = (value, label) => {
+    const o = document.createElement("option");
+    o.value = value;
+    o.textContent = label;
+    from.append(o);
+  };
+  for (const s of sources) {
+    add("midi:" + s.id, s.name + (s.manufacturer && !s.name.includes(s.manufacturer)
+      ? " — " + s.manufacturer : ""));
+  }
+  add("mic", t("Microphone — sing, whistle or play"));
+  // What was chosen last, where it is still there; the keyboard being
+  // listened to; the first keyboard; the microphone.
+  const kept = remembered("playInFrom") || "";
+  const values = [...from.options].map((o) => o.value);
+  from.value = values.includes(kept) ? kept
+    : listeningTo() && values.includes("midi:" + listeningTo()) ? "midi:" + listeningTo()
+      : values[0];
+  const how = remembered("playInHow") === "time" ? "time" : "step";
+  dlg.querySelector(`input[name="playin-how"][value="${how}"]`).checked = true;
+  shift.value = String(voiceIn.shift || 0);
+  const grid = $("#playin-grid");
+  grid.value = takeGrid(remembered("playInGrid")).slice(2);
+
+  const draw = () => {
+    const mic = from.value === "mic";
+    micRow.hidden = !mic;
+    $("#playin-time").hidden =
+      dlg.querySelector('input[name="playin-how"]:checked')?.value !== "time";
+    note.textContent = !sources.length && !midiSupported()
+      ? t("A MIDI keyboard can be used in the Gscore application, or in Chrome, Edge or Opera.")
+      : !sources.length ? t("No MIDI keyboard is plugged in.") : "";
+  };
+  from.onchange = draw;
+  for (const r of dlg.querySelectorAll('input[name="playin-how"]')) r.onchange = draw;
+  draw();
+  $("#playin-stop").hidden = !(listeningTo() || voiceIn.on);
+  $("#playin-timing").onclick = () => {
+    dlg.close("timing");
+  };
+
+  const answer = await new Promise((resolve) => {
+    const done = () => {
+      dlg.removeEventListener("close", done);
+      resolve(dlg.returnValue);
+    };
+    dlg.returnValue = "";
+    dlg.addEventListener("close", done);
+    dlg.showModal();
+  });
+
+  if (answer === "timing") {
+    await micTiming();
+    return;
+  }
+  if (answer === "stop") {
+    setMidiPort(null);
+    if (voiceIn.on) stopVoice();
+    playInTick();
+    status(t("Not listening"));
+    return;
+  }
+  if (answer !== "ok") return;
+
+  const chosen = from.value;
+  const mode = dlg.querySelector('input[name="playin-how"]:checked')?.value || "step";
+  remember("playInFrom", chosen);
+  remember("playInHow", mode);
+  take.grid = takeGrid(grid.value);
+  remember("playInGrid", grid.value);
+  voiceIn.shift = Number(shift.value) || 0;
+  remember("voiceShift", String(voiceIn.shift));
+
+  if (chosen === "mic") {
+    // One source at a time: the keyboard is let go of.
+    setMidiPort(null);
+    if (mode === "time") {
+      if (voiceIn.on) stopVoice();
+      await startTake("mic");
+    } else {
+      await startVoice();
+    }
+  } else {
+    if (voiceIn.on) stopVoice();
+    const id = chosen.slice("midi:".length);
+    setMidiPort(id);
+    const source = sources.find((s) => s.id === id);
+    if (mode === "time") {
+      await startTake("midi");
+    } else {
+      status(t("Listening to {name} — each key writes a note at the cursor")
+        .replace("{name}", source ? source.name : t("the keyboard")));
+    }
+  }
+  playInTick();
 }
 
 /* ---------- recording in time ---------- */
@@ -411,9 +562,10 @@ function midiTick() {
  * works out what was meant and writes it from the start of the bar the
  * cursor is in. See package perform.
  *
- * The finest note it writes is the one the toolbar is holding — pick a
- * sixteenth for a busy passage and an eighth for a tune — and never finer
- * than a thirty-second or coarser than a quarter.
+ * The finest note it writes is chosen in the window it starts from — a
+ * sixteenth for a busy passage, an eighth for a tune — and not taken from
+ * the toolbar: a quarter there, for writing a note at a time, would round
+ * every quick note of a take to a quarter and drop the ones between.
  */
 
 const take = {
@@ -432,13 +584,17 @@ const take = {
   // Keys down, by key, from when; and keys played, done.
   held: new Map(),
   notes: [],
+  // The finest note it is written in: see takeGrid.
+  grid: "1/16",
 };
 
 // takeGrid is the finest note a take is written in, as a fraction of a
-// whole note: the toolbar's, between a thirty-second and a quarter.
-function takeGrid(duration) {
-  const den = { whole: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16, "32nd": 32, "64th": 64 }[duration] || 16;
-  return "1/" + Math.min(32, Math.max(4, den));
+// whole note, from the note chosen as the shortest ("16" for a sixteenth):
+// a quarter, an eighth, a sixteenth or a thirty-second, and a sixteenth
+// where nothing that makes sense was chosen.
+function takeGrid(den) {
+  const n = Number(den);
+  return "1/" + ([4, 8, 16, 32].includes(n) ? n : 16);
 }
 
 // fraction reads "3/8" as a number of whole notes.
@@ -451,6 +607,8 @@ function fraction(s) {
 // clock. A key down earlier than half a beat before the first beat is part
 // of nothing and is let go of.
 function takeKey(note, velocity, at) {
+  // A take through the microphone is not the keyboard's to add to.
+  if (take.source && take.source !== "midi") return;
   const t = (at - take.downbeat) / 1000;
   if (velocity > 0) {
     if (t < -take.beatSeconds / 2) return;
@@ -466,9 +624,20 @@ function takeKey(note, velocity, at) {
   take.held.delete(note);
 }
 
-// startTake counts in and starts listening.
-async function startTake() {
-  if (!listeningTo()) {
+// startTake counts in and starts listening: to the MIDI keyboard, or with
+// source "mic" to the microphone.
+async function startTake(source = "midi") {
+  if (micTimingOn) return;
+  if (source === "mic") {
+    // Measured once, before the first take: see micTiming.
+    if (!state.micMeasured && !(await micTiming())) return;
+    try {
+      await askForMicrophone();
+    } catch (e) {
+      status(t("The microphone could not be opened:") + " " + String(e.message || e));
+      return;
+    }
+  } else if (!listeningTo()) {
     await midiDialog();
     midiTick();
     if (!listeningTo()) {
@@ -499,6 +668,9 @@ async function startTake() {
   const downbeatAudio = clickFrom + plan.beats * beatSeconds;
   Object.assign(take, {
     on: true,
+    source,
+    downbeatHeard: downbeatAudio + outputLag(),
+    capture: source === "mic" ? micCapture() : null,
     where: { part: sel.part, measure: sel.measure, voice: state.voice || 0 },
     plan, beatSeconds, clickFrom, clicked: 0,
     // Heard when it reaches the ears, which is later than the audio clock
@@ -529,8 +701,10 @@ async function startTake() {
     }
   }, 50);
   $("#takebar").hidden = false;
-  $("#take-grid").textContent = takeGrid(state.tool.duration).replace("1/", "");
-  status(t("Recording — play after the count-in; Stop or Esc to finish"));
+  $("#take-grid").textContent = take.grid.replace("1/", "");
+  status(source === "mic"
+    ? t("Recording — sing, whistle or play after the count-in; Stop or Esc to finish")
+    : t("Recording — play after the count-in; Stop or Esc to finish"));
 }
 
 // finishTake stops, and writes what was played.
@@ -543,13 +717,33 @@ async function finishTake() {
   take.on = false;
   try { take.dest.disconnect(); } catch (_) { /* gone */ }
   $("#takebar").hidden = true;
+  if (take.source === "mic") {
+    const heard = take.capture.stop();
+    take.capture = null;
+    if (!voiceIn.on) closeMicrophone();
+    status(t("Listening to the take…"));
+    try {
+      const got = await listenTo(heard, "notes");
+      take.notes = micNotes(heard, got.notes || [], take.downbeatHeard,
+        (Number(state.micLag) || 0) / 1000, take.beatSeconds, take.plan.beats)
+        // Written an octave or two from where it was heard, as asked:
+        // see the octave setting, which a whistle wants.
+        .map((n) => ({ ...n, key: n.key + 12 * (voiceIn.shift || 0) }))
+        .filter((n) => n.key >= 0 && n.key <= 127);
+    } catch (e) {
+      status(t("Could not read the take:") + " " + String(e.message || e));
+      return;
+    }
+  }
   if (!take.notes.length) {
     status(t("Nothing was played, so nothing was written"));
     return;
   }
   const body = {
     ...take.where, bpm: take.plan.bpm, unit: take.plan.unit,
-    grid: takeGrid(state.tool.duration), notes: take.notes,
+    grid: take.grid, notes: take.notes,
+    // Through the microphone it is one line, and never a chord.
+    line: take.source === "mic",
   };
   const res = await fetch("/api/perform", {
     method: "POST", headers: { "Content-Type": "application/json" },
@@ -567,6 +761,197 @@ async function finishTake() {
 
 function setupTake() {
   $("#take-stop")?.addEventListener("click", () => void finishTake());
+}
+
+/* ---------- recording in time through the microphone ---------- */
+
+/*
+ * The same take, sung, whistled or played into the microphone.
+ *
+ * Nothing is decided while it is played. The whole of the sound is kept,
+ * and when it is stopped it goes to the core, which reads the notes out of
+ * it and when each began (see recording.Notes); then it is written exactly
+ * as a take from a keyboard is. Read afterwards it is read with all of it in
+ * hand, which is what lets the start of a note be found to a few
+ * milliseconds rather than guessed at as it went by.
+ *
+ * What it cannot know by itself is how late the microphone hears things.
+ * The sound goes through the air, the converter and the browser before the
+ * page has it, and that is tens of milliseconds — the difference between a
+ * note on the beat and a note a sixteenth late. So it is measured once, by
+ * clapping along with the click (see micTiming), and taken off.
+ */
+
+// micCapture keeps everything the microphone hears from now until it is
+// stopped, and when on the audio clock the first of it was heard.
+function micCapture() {
+  const node = audio.createScriptProcessor(1024, 1, 1);
+  const chunks = [];
+  let firstAt = null;
+  node.onaudioprocess = (ev) => {
+    if (firstAt === null) {
+      // The input runs a buffer ahead of the output whose time is given.
+      const t = Number.isFinite(ev.playbackTime) ? ev.playbackTime : audio.currentTime;
+      firstAt = t - ev.inputBuffer.duration;
+    }
+    chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+  };
+  mic.source.connect(node);
+  const sink = audio.createGain();
+  sink.gain.value = 0;
+  node.connect(sink);
+  sink.connect(audio.destination);
+  return {
+    stop() {
+      node.onaudioprocess = null;
+      try {
+        mic.source.disconnect(node);
+        node.disconnect();
+        sink.disconnect();
+      } catch (_) {
+        /* gone */
+      }
+      let n = 0;
+      for (const c of chunks) n += c.length;
+      const samples = new Int16Array(n);
+      let at = 0;
+      for (const c of chunks) {
+        for (let i = 0; i < c.length; i++) {
+          const v = Math.max(-1, Math.min(1, c[i]));
+          samples[at++] = v < 0 ? v * 32768 : v * 32767;
+        }
+      }
+      return { samples, rate: audio.sampleRate, firstAt: firstAt ?? audio.currentTime };
+    },
+  };
+}
+
+// listenTo sends a recording to the core to be read: what=notes or onsets.
+async function listenTo(heard, what) {
+  const res = await fetch("/api/listen?what=" + what + "&rate=" + Math.round(heard.rate), {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: heard.samples.buffer,
+  });
+  if (!res.ok) throw new Error((await res.text()).trim());
+  return res.json();
+}
+
+// micNotes turns notes read off a recording into notes of the take: timed
+// from the first beat as it was heard, less the microphone's own delay, and
+// without the click, where the microphone heard the click as well — a note
+// as short as a click and on one is the click.
+function micNotes(heard, notes, downbeatHeard, micLag, beatSeconds, beats) {
+  const out = [];
+  for (const n of notes) {
+    const on = heard.firstAt + n.on - downbeatHeard - micLag;
+    const off = heard.firstAt + n.off - downbeatHeard - micLag;
+    if (off < -beatSeconds / 2) continue;
+    // The clicks, in the take's own time, are every beat from the start of
+    // the count-in.
+    const k = Math.round(on / beatSeconds);
+    const onClick = Math.abs(on - k * beatSeconds) < 0.05 && k >= -beats;
+    if (onClick && off - on < 0.09) continue;
+    out.push({ key: n.key, on, off });
+  }
+  return out;
+}
+
+// micTiming measures how late the microphone hears: four clicks to listen
+// to, then eight to clap on, and the middle of how far the claps were from
+// the clicks is the delay.
+let micTimingOn = false;
+async function micTiming() {
+  // One at a time, and not while a take is recording: both want the
+  // microphone and the click to themselves.
+  if (micTimingOn || take.on) return false;
+  const go = await confirmThat({
+    title: t("Microphone timing"),
+    note: t("Four clicks to listen to, then clap on each of the next eight. Gscore works out how late the microphone hears the claps, and takes that off every note you record through it."),
+    ok: t("Start"),
+  });
+  if (!go) return false;
+  micTimingOn = true;
+  try {
+    return await measureMic();
+  } finally {
+    micTimingOn = false;
+  }
+}
+
+async function measureMic() {
+  try {
+    await askForMicrophone();
+  } catch (e) {
+    status(t("The microphone could not be opened:") + " " + String(e.message || e));
+    return false;
+  }
+  if (state.playing) stop();
+  wakeAudio();
+  await audio.resume().catch(() => {});
+  const beat = 0.6;
+  const from = audio.currentTime + 0.35;
+  const dest = audio.createGain();
+  dest.gain.value = 0.8;
+  dest.connect(audio.destination);
+  for (let k = 0; k < 12; k++) click(from + k * beat, k % 4 === 0, dest);
+  const capture = micCapture();
+  $("#takebar").hidden = false;
+  $("#take-grid").parentElement.hidden = true;
+  const timer = setInterval(() => {
+    const k = Math.floor((audio.currentTime - outputLag() - from) / beat);
+    $("#take-where").textContent = k < 4
+      ? t("Listen") + " " + (Math.max(0, k) + 1)
+      : k < 12 ? t("Clap") + " " + (k - 3) : "…";
+  }, 50);
+  await new Promise((r) => setTimeout(r, (from - audio.currentTime + 12 * beat + 0.5) * 1000));
+  clearInterval(timer);
+  const heard = capture.stop();
+  $("#takebar").hidden = true;
+  $("#take-grid").parentElement.hidden = false;
+  try { dest.disconnect(); } catch (_) { /* gone */ }
+  closeMicrophone();
+
+  let onsets = [];
+  try {
+    onsets = (await listenTo(heard, "onsets")).onsets || [];
+  } catch (e) {
+    status(String(e.message || e));
+    return false;
+  }
+  const lag = micLagOf(onsets.map((o) => heard.firstAt + o),
+    Array.from({ length: 8 }, (_, i) => from + (i + 4) * beat + outputLag()));
+  if (lag === null) {
+    status(t("Not enough claps were heard on the clicks — try again, a little louder"));
+    return false;
+  }
+  const ms = Math.round(lag * 1000);
+  state.micLag = ms;
+  state.micMeasured = true;
+  try {
+    await fetch("/api/settings?micLag=" + ms, { method: "POST" });
+  } catch (_) {
+    /* kept for this window */
+  }
+  status(t("The microphone hears {ms} ms late; that is taken off every note recorded through it").replace("{ms}", String(ms)));
+  return true;
+}
+
+// micLagOf is the delay between clicks and the claps on them: the middle
+// of how far each clap was from its click, counting only claps within a
+// quarter of a second of one, and only where five or more were.
+function micLagOf(claps, clicks) {
+  const gaps = [];
+  for (const c of clicks) {
+    let best = null;
+    for (const h of claps) {
+      if (Math.abs(h - c) < 0.25 && (best === null || Math.abs(h - c) < Math.abs(best - c))) best = h;
+    }
+    if (best !== null) gaps.push(best - c);
+  }
+  if (gaps.length < 5) return null;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
 }
 
 /* ---------- singing or whistling the music in ---------- */
@@ -756,8 +1141,7 @@ async function listenOnce() {
 
 // voiceTick is the mark beside the menu entry.
 function voiceTick() {
-  const el = $("#voice-tick");
-  if (el) el.textContent = voiceIn.on ? "✓" : "";
+  playInTick();
 }
 
 // setupVoice wires the bar's own controls.

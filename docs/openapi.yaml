@@ -5069,6 +5069,41 @@ paths:
                   notes: { type: integer }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/listen:
+    post:
+      tags: [play]
+      summary: The notes of a passage recorded through the microphone, or the moments anything started
+      description: >
+        The body is the recording, 16-bit mono little-endian, at the rate the
+        query gives. One line of melody is read: each note's key and when it
+        started and stopped, in seconds from the first sample. With
+        what=onsets, the moments a sound started — claps — timed the same way.
+      parameters:
+        - { name: rate, in: query, required: true, schema: { type: integer } }
+        - { name: what, in: query, schema: { type: string, enum: [notes, onsets] } }
+      requestBody:
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The notes, or the onsets.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  notes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        key: { type: integer }
+                        "on": { type: number }
+                        "off": { type: number }
+                  onsets: { type: array, items: { type: number } }
+        "400": { $ref: "#/components/responses/Error" }
+
   /api/pitch:
     post:
       tags: [play]

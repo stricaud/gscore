@@ -262,8 +262,16 @@ const MENU_DRAWINGS = {
    * Drawn rather than set from the font, because the font has no piano
    * keyboard in it — SMuFL's "keyboard" glyphs are the pedalling and
    * fingering marks written over one, not the thing itself. */
+  // A note going in: a notehead with an arrow into it.
+  "play-in": '<path d="M11 17a4 3 0 1 0 8 0a4 3 0 1 0-8 0"/><path d="M19 17V4"/>' +
+    '<path d="M3 9h8"/><path d="M8 6l3 3-3 3"/>',
   // A record button: the circle, filled.
   "record-take": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
+  // A record button with the microphone under it.
+  "record-take-mic": '<circle cx="12" cy="9" r="6"/><circle cx="12" cy="9" r="2.5" fill="currentColor"/>' +
+    '<path d="M12 15v5"/><path d="M8.5 20h7"/>',
+  // A clock: when the microphone hears.
+  "mic-timing": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   // A microphone.
   "voice-input": '<rect x="9" y="3" width="6" height="11" rx="3"/>' +
     '<path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/>',

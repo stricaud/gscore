@@ -2464,6 +2464,11 @@ dialog.wide { max-width: 640px; }
 }
 #typebar[hidden] { display: none; }
 
+/* Playing notes in: see playInDialog. */
+#playin { width: min(520px, 94vw); max-width: none; }
+#playin-time { margin: 4px 0 6px; }
+#playin-mic { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 4px 0 6px; }
+
 /* Recording in time: see startTake. */
 #takebar {
   display: flex;

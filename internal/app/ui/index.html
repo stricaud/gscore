@@ -741,16 +741,10 @@
   <div class="menu" data-menu="play">
     <button class="menu-title">Play</button>
     <div class="menu-items">
-      <!-- Playing the music in rather than out. A key pressed writes a
-           note where the cursor is, which is how most people put music
-           into a notation program. -->
-      <button data-action="midi-input"><span>MIDI keyboard…</span><kbd id="midi-tick"></kbd></button>
-      <!-- The microphone instead: a note sung, whistled or played is
-           written the way a MIDI key is. See startVoice. -->
-      <button data-action="voice-input"><span>Sing or whistle notes in</span><kbd id="voice-tick"></kbd></button>
-      <!-- Playing a passage in time against the click, the rhythm and all.
-           See startTake. -->
-      <button data-action="record-take"><span>Record in time…</span></button>
+      <!-- Playing the music in rather than out: from a MIDI keyboard or the
+           microphone, a note at a time or in time with the click. One
+           entry and one window for all of it; see playInDialog. -->
+      <button data-action="play-in"><span>Play notes in…</span><kbd id="playin-tick"></kbd></button>
       <hr>
       <button data-action="play"><span>Play / Pause</span><kbd>⇧Space</kbd></button>
       <button data-action="play-from-start"><span>Play from the beginning</span><kbd>⌃⇧Space</kbd></button>
@@ -1010,7 +1004,7 @@
 <div id="takebar" hidden>
   <span class="take-dot" aria-hidden="true"></span>
   <b id="take-where" aria-live="off">Count-in</b>
-  <span class="voice-hint">Written in notes down to 1/<span id="take-grid">16</span> — the toolbar's length.</span>
+  <span class="voice-hint">Written in notes down to 1/<span id="take-grid">16</span>.</span>
   <button type="button" id="take-stop">Stop and write</button>
 </div>
 
@@ -1993,6 +1987,51 @@
     <button type="button" id="together-save" class="primary">Save…</button>
     <button type="button" id="together-cancel">Cancel</button>
   </div>
+</dialog>
+
+<!-- Playing notes in: where from, and how. See playInDialog. -->
+<dialog id="playin">
+  <h2>Play notes in</h2>
+  <form method="dialog">
+    <label class="setting" for="playin-from"><span>From</span></label>
+    <select id="playin-from" class="setting-field"></select>
+    <div class="choices">
+      <label><input type="radio" name="playin-how" value="step" checked>
+        <span><b>One note at a time</b><em>Each note you play is written at the
+          cursor, with the length chosen in the toolbar.</em></span></label>
+      <label><input type="radio" name="playin-how" value="time">
+        <span><b>In time, with the click</b><em>A bar of clicks counts in; play the
+          passage and its rhythm is written too. Esc stops and writes it.</em></span></label>
+    </div>
+    <!-- The finest note a take in time is written in: what the playing
+         goes down to, and not the toolbar's length, which is for writing
+         a note at a time. See takeGrid. -->
+    <div id="playin-time" hidden>
+      <label class="voice-shift"><span>Shortest note</span>
+        <select id="playin-grid">
+          <option value="4">Quarter</option>
+          <option value="8">Eighth</option>
+          <option value="16">Sixteenth</option>
+          <option value="32">Thirty-second note</option>
+        </select></label>
+    </div>
+    <div id="playin-mic" hidden>
+      <label class="voice-shift"><span>Write it</span>
+        <select id="playin-shift">
+          <option value="0">as heard</option>
+          <option value="-1">an octave lower</option>
+          <option value="-2">two octaves lower</option>
+          <option value="1">an octave higher</option>
+        </select></label>
+      <button type="button" id="playin-timing">Check the microphone's delay…</button>
+    </div>
+    <p class="small" id="playin-note"></p>
+    <div class="ask-buttons">
+      <button value="ok" type="submit" class="primary">Start</button>
+      <button value="stop" type="submit" id="playin-stop" formnovalidate hidden>Stop listening</button>
+      <button value="cancel" type="submit" formnovalidate>Cancel</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- Recording an instrument of one's own into a soundfont, a note at a

@@ -58,16 +58,6 @@
       <!-- Several scores open in tabs, saved as the movements of one work
            in one file. Only where there are tabs: see saveTogetherDialog. -->
       <button data-action="save-together" data-needs-tabs hidden><span>Save tabs together…</span></button>
-      <!-- How a file of several movements is opened: asked each time until
-           somebody says. See chooseMovements. -->
-      <div class="submenu" id="movements-menu" data-needs-tabs hidden>
-        <button class="submenu-title"><span>Movements of a work</span><kbd>▸</kbd></button>
-        <div class="menu-items">
-          <button data-action="movements-ask"><span>Ask each time</span><kbd class="tick"></kbd></button>
-          <button data-action="movements-tabs"><span>Each in a tab of its own</span><kbd class="tick"></kbd></button>
-          <button data-action="movements-together"><span>One under another, in one tab</span><kbd class="tick"></kbd></button>
-        </div>
-      </div>
       <!-- Everything that leaves gscore for another program, in one place.
            Six of them in the File menu made saving hard to find among the
            ways of not quite saving. -->
@@ -1948,7 +1938,7 @@
     </div>
     <label class="setting"><input type="checkbox" id="movements-ask-keep">
       <span>Do this every time, without asking</span></label>
-    <p class="small">File ▸ Movements of a work changes it.</p>
+    <p class="small">File ▸ Settings… changes it.</p>
     <div class="ask-buttons">
       <button value="ok" type="submit" class="primary">Open</button>
     </div>
@@ -2356,6 +2346,20 @@
        the editor’s own voices and not the soundfont, so that it answers at once;
        turn it off to write in silence.</p>
     <hr>
+    <!-- How a file of several movements is opened. Only where there are
+         tabs to open them in: see chooseMovements. -->
+    <div id="setting-movements-row" data-needs-tabs hidden>
+      <label class="setting" for="setting-movements"><span>A file of several movements opens</span></label>
+      <select id="setting-movements" class="setting-field">
+        <option value="ask">Ask each time</option>
+        <option value="tabs">Each in a tab of its own</option>
+        <option value="together">One under another, in one tab</option>
+      </select>
+      <p class="small">A Dorico project of several flows, or a
+         <code>.gscore</code> saved with several movements in it. A book of
+         tunes is always one document.</p>
+      <hr>
+    </div>
     <h3 class="small">Reading scanned pages</h3>
     <p class="small">A photographed or scanned page — a PNG or a JPEG — is read
        by homr, a separate program gscore runs for you. With uv installed it is

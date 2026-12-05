@@ -636,8 +636,8 @@ function tellMovements(i) {
 // A file of several movements can be shown two ways: each in a tab of its
 // own, or one under another in one tab, the way a book of tunes is. Which,
 // is asked when such a file is opened, until somebody says they always
-// want the one or the other — and File ▸ Movements of a work is where that
-// is changed, back to being asked included.
+// want the one or the other — and File ▸ Settings… is where that is
+// changed, back to being asked included.
 
 // settleMovements is what an opening does about them, between the core
 // having read the file and the page drawing it: before, so that fourteen
@@ -692,7 +692,6 @@ function askMovements(n) {
 // setMovementsOpen keeps the answer for every file after this one.
 async function setMovementsOpen(how) {
   state.movementsOpen = how;
-  markMovementsOpen();
   try {
     await fetch("/api/settings?movements=" + encodeURIComponent(how), { method: "POST" });
   } catch (_) {
@@ -705,14 +704,6 @@ async function setMovementsOpen(how) {
   }[how]);
 }
 
-// markMovementsOpen ticks the one in force in File ▸ Movements of a work.
-function markMovementsOpen() {
-  const how = state.movementsOpen || "ask";
-  for (const one of ["ask", "tabs", "together"]) {
-    const tick = $(`[data-action="movements-${one}"] kbd`);
-    if (tick) tick.textContent = one === how ? "✓" : "";
-  }
-}
 
 /* ---------- saving tabs together ---------- */
 

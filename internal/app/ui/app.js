@@ -1957,15 +1957,6 @@ async function action(name) {
     case "save-together":
       await saveTogetherDialog();
       break;
-    case "movements-ask":
-      await setMovementsOpen("ask");
-      break;
-    case "movements-tabs":
-      await setMovementsOpen("tabs");
-      break;
-    case "movements-together":
-      await setMovementsOpen("together");
-      break;
     case "about":
       $("#about").showModal();
       break;

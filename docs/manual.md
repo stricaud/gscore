@@ -674,7 +674,7 @@ A Dorico project of several flows, and a `.gscore` saved with several
 movements in it, can be opened two ways: each movement in a tab of its own,
 named for the movement, or one under another in one tab, the way a book of
 tunes is. The first time, Gscore asks, and can be told to do the same every
-time; <span class="menu-path">File → Movements of a work</span> changes the
+time; <span class="menu-path">File → Settings…</span> changes the
 answer, back to being asked included. A book of tunes — an ABC file — is
 always one document.
 

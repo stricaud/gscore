@@ -111,17 +111,23 @@ test("the question is put before the score is drawn, at every way a file is open
 
 test("the question, the setting and the window are on the page, in French too", () => {
   assert.match(html, /<dialog id="movements-ask">[\s\S]*?name="movements-how" value="tabs" checked[\s\S]*?name="movements-how" value="together"[\s\S]*?id="movements-ask-keep"[\s\S]*?<\/dialog>/);
-  assert.match(html, /id="movements-menu" data-needs-tabs hidden>[\s\S]*?data-action="movements-ask"[\s\S]*?data-action="movements-tabs"[\s\S]*?data-action="movements-together"/);
+  // The setting is in File ▸ Settings…, with the others, and not an entry
+  // of its own on a menu.
+  assert.match(html, /<dialog id="settings">[\s\S]*?id="setting-movements-row" data-needs-tabs hidden>[\s\S]*?<select id="setting-movements"[\s\S]*?value="ask"[\s\S]*?value="tabs"[\s\S]*?value="together"[\s\S]*?<\/dialog>/);
+  assert.equal(html.includes('data-action="movements-'), false, "it is on a menu as well");
+  const settings = grab("settingsDialog");
+  assert.ok(settings.includes('movements.value = now.movements || "ask"'));
+  assert.ok(settings.includes('p.set("movements", movements.value);'));
+  assert.ok(settings.includes("state.movementsOpen = movements.value;"));
   assert.match(html, /data-action="save-together" data-needs-tabs hidden>/);
   assert.match(html, /<dialog id="together">[\s\S]*?id="together-list"[\s\S]*?id="together-save"[\s\S]*?<\/dialog>/);
-  for (const s of ["Save tabs together…", "Movements of a work", "Ask each time",
+  for (const s of ["Save tabs together…", "A file of several movements opens", "Ask each time",
     "Each in a tab of its own", "One under another, in one tab", "This file holds {n} movements",
     "Do this every time, without asking", "Tick two scores or more."]) {
     assert.ok(i18n.includes(`"${s}":`), `${s} has no French`);
   }
-  // Offered only where there are tabs, and ticked as the setting stands.
+  // Offered only where there are tabs.
   assert.ok(src.includes('$$("[data-needs-tabs]").forEach((el) => (el.hidden = !(tabsHost && tabsHost.sync)));'));
-  assert.match(grab("markMovementsOpen"), /tick\.textContent = one === how \? "✓" : "";/);
 });
 
 test("saving together is asked of the core through the one helper, and takes two scores", () => {

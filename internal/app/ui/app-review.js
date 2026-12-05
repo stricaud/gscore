@@ -245,6 +245,10 @@ async function settingsDialog() {
   const now = await (await fetch("/api/settings")).json().catch(() => ({}));
   pdf.checked = now.scorePDF !== false;
   if (hear) hear.checked = now.entrySound !== false;
+  // How a file of several movements is opened: asked, until it is said here
+  // or in the question itself.
+  const movements = $("#setting-movements");
+  if (movements) movements.value = now.movements || "ask";
   if (scan) {
     // What reads scanned pages, and what was found to do it with.
     scan.value = now.scanReader || "cpu";
@@ -299,6 +303,10 @@ async function settingsDialog() {
     // keystroke and reading it back off the server each time would be a
     // request per note.
     state.entrySound = hear.checked;
+  }
+  if (movements) {
+    p.set("movements", movements.value);
+    state.movementsOpen = movements.value;
   }
   if (scan) {
     p.set("scanReader", scan.value);

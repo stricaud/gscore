@@ -137,6 +137,7 @@ func (a *App) writeScore(path string) error {
 
 	a.lock()
 	a.filename = path
+	a.movement, a.movementAt = "", 0
 	a.unsaved = false
 	a.mu.Unlock()
 	a.remember(path)

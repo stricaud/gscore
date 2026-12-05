@@ -182,6 +182,13 @@ type App struct {
 	password    string
 	askPassword string
 
+	// movement is what this score is called where it is one movement of a
+	// file of several, opened in a tab of its own, and movementAt which of
+	// them it is, from one. Empty and nought for any other score. See
+	// movements.go.
+	movement   string
+	movementAt int
+
 	// pasteboard reads the system clipboard, for music copied in another
 	// program; nil where there is no reaching it. copiedAt is the
 	// clipboard's change count when gscore last copied, so that a copy
@@ -437,6 +444,14 @@ func (a *App) Run(addr string, mode UIMode) error {
 	url, err := a.Serve(addr, mode == Native && desktop.Available)
 	if err != nil {
 		return err
+	}
+
+	// A work in several movements named on the command line: one to a tab,
+	// where there is a window or a browser to have tabs in. A server with
+	// neither is being talked to by something that asked for the file, and
+	// gets the file.
+	if mode != Headless {
+		a.splitMovements()
 	}
 
 	fmt.Printf("gscore %s — %s\n", version.Version, url)
@@ -1032,6 +1047,9 @@ type info struct {
 	InBrowser bool   `json:"inBrowser,omitempty"`
 	Version   string `json:"version"`
 	Filename  string `json:"filename"`
+	// Movement is what this score is called where it is one movement of
+	// the file, in a tab of its own: "Kyrie". See movements.go.
+	Movement string `json:"movement,omitempty"`
 	// Unsaved says the score has been edited since it was last written out.
 	// The interface asks before letting the window close on it.
 	Unsaved bool `json:"unsaved"`
@@ -1234,6 +1252,7 @@ func (a *App) handleInfo(w http.ResponseWriter, r *http.Request) {
 		InBrowser:      a.inBrowser,
 		Version:        version.Version,
 		Filename:       a.filename,
+		Movement:       a.movement,
 		Unsaved:        a.unsaved,
 		Pristine:       a.pristineLocked(),
 		Protected:      a.password != "",
@@ -1427,6 +1446,8 @@ func (a *App) setBook(scores []*model.Score, filename string, err error) {
 	a.current = 0
 	a.score = scores[0]
 	a.loaded = true
+	// Whatever this was a movement of, it is not that any more.
+	a.movement, a.movementAt = "", 0
 	// A newly opened score decides this for itself, the way it decides its
 	// own clefs and its own key: a quartet opened after a solo gets its
 	// staves named.
@@ -1542,6 +1563,11 @@ func (a *App) handleOpen(w http.ResponseWriter, r *http.Request) {
 		// registry has not got is a score with holes in it.
 		a.adoptSymbols(bytesReader(body), password)
 		a.mu.Unlock()
+		// The movements of a work, one to a tab, where the page has tabs.
+		movements, unopened := 0, 0
+		if r.URL.Query().Get("tabs") == "1" {
+			movements, unopened = a.splitMovements()
+		}
 		out := map[string]any{
 			"status": "ok", "filename": name, "tunes": len(scores),
 			// Whether the PDF was read glyph by glyph, with a reading to
@@ -1550,6 +1576,9 @@ func (a *App) handleOpen(w http.ResponseWriter, r *http.Request) {
 		}
 		if note := a.takeScanNote(); note != "" {
 			out["warning"] = note
+		}
+		if movements > 0 {
+			out["tunes"], out["movements"], out["unopened"] = 1, movements, unopened
 		}
 		return out, nil
 	}, func(w http.ResponseWriter, err error) {

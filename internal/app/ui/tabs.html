@@ -38,6 +38,11 @@
     display: flex;
     align-items: center;
     gap: 6px;
+    /* As wide as its name, and not squeezed to fit. A work in fourteen
+       movements is fourteen tabs, and squeezed they read "Ky…" and
+       "Sanct…": the strip scrolls instead, and keeps the one in front in
+       sight. Only a name longer than this is cut. */
+    flex: none;
     min-width: 0;
     max-width: 220px;
     padding: 4px 6px 4px 10px;

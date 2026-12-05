@@ -234,6 +234,9 @@ func (s *Server) use(token string) (*App, bool) {
 //	POST /api/session?path=<file>     that file, opened — or the session it
 //	                                  is already open in
 //	POST /api/session?close=<token>   done with it
+//	POST /api/session?path=<file>&movements=1
+//	                                  the movements of that file that are
+//	                                  not open, each opened
 func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
@@ -252,6 +255,27 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	path := q.Get("path")
+
+	// The movements of a work that are not open, each back in a score of
+	// its own. See movements.go.
+	if path != "" && q.Get("movements") == "1" {
+		first := s.Default()
+		first.mu.RLock()
+		local := first.local
+		first.mu.RUnlock()
+		if !local {
+			http.Error(w, "opening by path is only allowed on this machine",
+				http.StatusForbidden)
+			return
+		}
+		opened, err := s.reopenMovements(path)
+		if err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok", "opened": opened})
+		return
+	}
 
 	// Already open? Then this is the session for it. Opening a file twice
 	// and getting two copies of it is how people lose work: they edit one,
@@ -374,6 +398,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 		out = append(out, map[string]any{
 			"session":  got.token,
 			"filename": got.app.filename,
+			"movement": got.app.movement,
 			"title":    got.app.score.Identity.Title,
 			"unsaved":  got.app.unsaved,
 			"default":  got.token == defaultSession,

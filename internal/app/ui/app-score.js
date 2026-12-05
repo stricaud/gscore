@@ -931,7 +931,8 @@ async function loadInfo() {
   // And in the Mac application's own title bar, which is where somebody
   // looking at the window looks: the status line along the bottom is not
   // where a Mac says whether a document is saved.
-  tellNativeTitle(documentName(i));
+  tellNativeTitle(documentName(i), documentLabel(i));
+  tellMovements(i);
 
   const rows = [];
   if (i.title) rows.push(["Title", i.title]);

@@ -716,7 +716,7 @@ async function openFile(file) {
     let reader = isPDF(file.name) ? "&ask=1" : "";
     for (;;) {
       const res = await openWithPassword((password) =>
-        fetch("/api/open?name=" + encodeURIComponent(file.name) + reader, {
+        fetch("/api/open?name=" + encodeURIComponent(file.name) + reader + movementTabs(), {
           method: "POST", body, headers: passwordHeader(password),
         }));
       if (!res) {
@@ -884,7 +884,7 @@ async function importByPath(path, name, how) {
     let reader = how ? "&reader=" + how : "&ask=1";
     for (;;) {
       const res = await openWithPassword((password) =>
-        fetch("/api/openpath?path=" + encodeURIComponent(path) + reader, {
+        fetch("/api/openpath?path=" + encodeURIComponent(path) + reader + movementTabs(), {
           method: "POST", headers: passwordHeader(password),
         }));
       if (!res) {

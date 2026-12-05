@@ -54,6 +54,11 @@
   // Tabs being opened, whose session the server already lists: a sync in
   // that moment would give the same score a second tab.
   let opening = 0;
+  // And the scores of tabs that have been closed. A sync that asked the
+  // server what was open a moment before one was closed still has it on
+  // its list, and gave it its tab back: a tab called "untitled" onto a
+  // score that was no longer there.
+  const closed = new Set();
 
   if (window.gscoreNativeMenu) document.documentElement.classList.add("native-menu");
   // The application has a menu bar of its own; anywhere else, this page
@@ -98,6 +103,9 @@
     }
     if (active) {
       document.title = (active.name ? baseName(active.name) + " — " : "") + "Gscore";
+      // Where the strip has more tabs than it has room for, the one in
+      // front is the one in sight.
+      active.el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
   }
 
@@ -331,6 +339,9 @@
         if (!(await w.gscoreTab.offerToSave())) return;
       }
     }
+    // Not the first score, which the server keeps and empties, and which
+    // may be given a file again.
+    if (tab.token !== "default") closed.add(tab.token);
     try {
       await fetch("/api/session?close=" + encodeURIComponent(tab.token), { method: "POST" });
     } catch (_) {
@@ -386,6 +397,7 @@
     const others = all.filter((s) => !s.default).length;
     for (const s of all) {
       if (tabs.some((t) => t.token === s.session)) continue;
+      if (closed.has(s.session)) continue;
       if (s.default && s.pristine && (others > 0 || tabs.length > 0)) continue;
       addTab(s.session);
     }
@@ -409,6 +421,17 @@
         const path = name.slice("open-path:".length);
         const open = (await sessions()).find((s) => s.filename === path);
         if (open) {
+          // One movement of a work. The others that have been closed since
+          // come back with it, and the ones still open are left as they
+          // are.
+          if (open.movement) {
+            try {
+              await fetch("/api/session?movements=1&path=" + encodeURIComponent(path), { method: "POST" });
+            } catch (_) {
+              /* the one that is open is still the one to show */
+            }
+            await sync();
+          }
           let there = tabs.find((t) => t.token === open.session);
           if (!there) there = addTab(open.session);
           select(there);
@@ -439,12 +462,14 @@
       }
     },
 
-    // title is what the score in a tab is called, with its star.
-    title(win, name) {
+    // title is what the score in a tab is called, with its star, and what
+    // its tab says where that is something shorter: one movement of a work
+    // goes by its own title there.
+    title(win, name, label) {
       const tab = tabOf(win);
       if (!tab) return;
       tab.name = name;
-      tab.label.textContent = baseName(name) || "untitled";
+      tab.label.textContent = label || baseName(name) || "untitled";
       tab.el.title = name;
       if (tab === active) {
         native("title:" + name);
@@ -462,6 +487,12 @@
     // printing, from the tab in front.
     native(win, message) {
       if (tabOf(win) === active) native(message);
+    },
+
+    // sync gives a tab to every score the server has open and this page
+    // has none for: the other movements of a work one tab has just opened.
+    sync() {
+      return sync();
     },
 
     // done is a tab that was opened for a score and got none — the file

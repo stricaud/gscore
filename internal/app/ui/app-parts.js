@@ -580,8 +580,40 @@ function setupScriptResult() {
 // documentName is what the score is called, with a star while there is work
 // that is not on the disk. The window and the status line say the same thing
 // because they are the same string.
+//
+// One movement of a file of several is called for both: the file it came
+// out of and which part of it this is.
 function documentName(i) {
-  return (i.filename || "untitled") + (i.unsaved ? " *" : "");
+  return (i.filename || "untitled") + (i.movement ? " — " + i.movement : "") +
+    (i.unsaved ? " *" : "");
+}
+
+// documentLabel is what its tab says, where that is shorter than its name:
+// a movement goes by its own title there, because fourteen tabs that all
+// begin with the name of the file tell nobody which is which.
+function documentLabel(i) {
+  return i.movement ? i.movement + (i.unsaved ? " *" : "") : "";
+}
+
+// movementTabs is what an opening adds to its request to have the movements
+// of a work opened one to a tab: asked for only where there are tabs to
+// open them in. See movements.go in the core.
+function movementTabs() {
+  return tabsHost && tabsHost.sync ? "&tabs=1" : "";
+}
+
+// movementsOpened is which file's movements the tab strip has been told
+// about, so that it is told once.
+let movementsOpened = "";
+
+// tellMovements has the tab strip find the other movements of the file this
+// score is one of. They are scores of their own on the server by the time
+// this one says it is a movement; the strip has only to look.
+function tellMovements(i) {
+  if (!i.movement || !tabsHost || !tabsHost.sync) return;
+  if (movementsOpened === i.filename) return;
+  movementsOpened = i.filename;
+  void tabsHost.sync();
 }
 
 // tellNativeTitle gives the application the name to put in its title bar.
@@ -590,11 +622,11 @@ function documentName(i) {
 // it opens a file for you and then never hears about the editing, or about
 // a file opened from inside the page. Everywhere but the Mac application
 // nothing is listening and this does nothing.
-function tellNativeTitle(name) {
+function tellNativeTitle(name, label) {
   // A tab's name is its tab's, and the application hears it only for the
   // tab in front. See tabs.js.
   if (tabsHost) {
-    tabsHost.title(window, name);
+    tabsHost.title(window, name, label);
     return;
   }
   postToApplication("title:" + name);
@@ -621,7 +653,7 @@ async function openRecent(path) {
   busy("Opening " + path + "…");
   try {
     const res = await openWithPassword((password) =>
-      fetch("/api/openpath?path=" + encodeURIComponent(path), {
+      fetch("/api/openpath?path=" + encodeURIComponent(path) + movementTabs(), {
         method: "POST", headers: passwordHeader(password),
       }));
     if (!res) {

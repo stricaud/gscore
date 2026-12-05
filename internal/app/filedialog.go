@@ -342,7 +342,14 @@ func (a *App) handleOpenPath(w http.ResponseWriter, r *http.Request) {
 		if err := a.openPathWith(path, password, reader); err != nil {
 			return nil, err
 		}
-		return a.openedByPath(path), nil
+		out := a.openedByPath(path)
+		// The movements of a work, one to a tab, where the page has tabs.
+		if r.URL.Query().Get("tabs") == "1" {
+			if movements, unopened := a.splitMovements(); movements > 0 {
+				out["movements"], out["unopened"] = movements, unopened
+			}
+		}
+		return out, nil
 	}, func(w http.ResponseWriter, err error) {
 		if passwordTrouble(w, err) {
 			return
@@ -531,6 +538,9 @@ func (a *App) handleSave(w http.ResponseWriter, r *http.Request) {
 
 	a.lock()
 	a.filename = path
+	// Saved under a name of its own, it is a score and no longer one
+	// movement of another file.
+	a.movement, a.movementAt = "", 0
 	// What is on disk is what is in hand, so there is nothing to warn about
 	// on the way out.
 	a.unsaved = false
@@ -688,7 +698,9 @@ func (a *App) handlePDF(w http.ResponseWriter, r *http.Request) {
 func (a *App) suggestedBase() string {
 	if a.filename != "" {
 		base := filepath.Base(a.filename)
-		return strings.TrimSuffix(base, filepath.Ext(base))
+		// One movement of a file is named for both, or fourteen of them
+		// would all be offered the one name to be saved under.
+		return strings.TrimSuffix(base, filepath.Ext(base)) + a.movementSuffix()
 	}
 	if t := a.score.Identity.Title; t != "" {
 		var b strings.Builder
@@ -910,7 +922,7 @@ func (a *App) suggestedName() string {
 	defer a.mu.RUnlock()
 	if a.filename != "" {
 		base := filepath.Base(a.filename)
-		return strings.TrimSuffix(base, filepath.Ext(base)) + ".gscore"
+		return strings.TrimSuffix(base, filepath.Ext(base)) + a.movementSuffix() + ".gscore"
 	}
 	_ = a.score
 	name := a.score.Identity.Title

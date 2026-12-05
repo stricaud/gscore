@@ -12,6 +12,7 @@ package enigma
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/stricaud/gscore/internal/model"
@@ -294,5 +295,29 @@ func TestStavesRuledOtherwiseAreDrawnWithFiveAndSaid(t *testing.T) {
 	}
 	if n := customLines([]int{12, 14}, r); n != 0 || len(r.skipped) != 1 {
 		t.Errorf("two lines came out %d, reported %v", n, r.skipped)
+	}
+}
+
+// A chord on a drum staff is several instruments, each with its own code:
+// a kick under a cymbal is not a cymbal twice. Read with one code for the
+// entry, the kick was checked against the cymbal's place and moved there.
+func TestEachNoteOfADrumChordIsItsOwnInstrument(t *testing.T) {
+	doc := strings.Replace(enigmaTambourine,
+		`<note id="1"><harmLev>11</harmLev><harmAlt>0</harmAlt></note>`,
+		`<note id="1"><harmLev>7</harmLev><harmAlt>0</harmAlt></note>
+      <note id="2"><harmLev>11</harmLev><harmAlt>0</harmAlt></note>`, 1)
+	doc = strings.Replace(doc,
+		`<percussionNoteCode entnum="2" inci="0"><noteID>1</noteID><noteCode>9</noteCode></percussionNoteCode>`,
+		`<percussionNoteCode entnum="2" inci="0"><noteID>1</noteID><noteCode>7</noteCode></percussionNoteCode>
+    <percussionNoteCode entnum="2" inci="1"><noteID>2</noteID><noteCode>9</noteCode></percussionNoteCode>`, 1)
+	score := read1(t, fixture(t, doc))
+	chord, ok := score.Parts[0].Measures[0].Voices[0].Elements[1].(*model.Chord)
+	if !ok {
+		t.Fatal("the two instruments are not one chord")
+	}
+	got := []string{spell(chord.Notes[0].Pitch), spell(chord.Notes[1].Pitch)}
+	if got[0] != "C4" || got[1] != "G4" || chord.Notes[0].Head != model.HeadNormal || chord.Notes[1].Head != model.HeadX {
+		t.Errorf("the chord is %v with heads %v %v, want the tambourine on the line and the cymbal's cross on top",
+			got, chord.Notes[0].Head, chord.Notes[1].Head)
 	}
 }

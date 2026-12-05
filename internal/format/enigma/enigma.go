@@ -483,6 +483,10 @@ type enigNote struct {
 	// hold one note while the others move.
 	TieStart *struct{} `xml:"tieStart"`
 	TieEnd   *struct{} `xml:"tieEnd"`
+	// ID names the notehead within its entry, which is how a drum's code
+	// finds it: each note of a chord on a drum staff is its own
+	// instrument.
+	ID int `xml:"id,attr"`
 }
 
 // reader turns one EnigmaXML document into a score, and remembers what it
@@ -521,8 +525,10 @@ type reader struct {
 	// percussion says the staff being read is a drum staff, where a note
 	// is a place on the staff rather than a pitch.
 	percussion bool
-	// perc is the instrument each note is, by the entry it belongs to.
-	perc map[int]int
+	// perc is the instrument each note is, by the entry it belongs to and
+	// its own id within it: a kick and a cymbal struck together are one
+	// entry and two instruments.
+	perc map[[2]int]int
 }
 
 // place is one element of one bar: how far into the bar it starts, in EDUs,
@@ -644,7 +650,7 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 		partAt:   map[int]int{},
 		places:   map[[2]int][]place{},
 		byEntry:  map[int]*model.Marks{},
-		perc:     map[int]int{},
+		perc:     map[[2]int]int{},
 	}
 
 	score := model.NewScore()
@@ -709,7 +715,7 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 	rd.artics = artics
 	for _, p := range rd.doc.Details.Perc {
 		if p.Part == "" {
-			rd.perc[p.Entry] = p.Code
+			rd.perc[[2]int{p.Entry, p.Note}] = p.Code
 		}
 	}
 	rd.articChar = map[int]int{}
@@ -1008,7 +1014,7 @@ func (r *reader) element(e *entry, bar measSpec) model.Element {
 	notes := make([]*model.Note, 0, len(e.Notes))
 	for _, n := range e.Notes {
 		if r.percussion && !r.doc.DrumsAreKeys {
-			n.HarmLev = r.percPlace(r.perc[e.Num], n.HarmLev)
+			n.HarmLev = r.percPlace(r.perc[[2]int{e.Num, n.ID}], n.HarmLev)
 		}
 		note := r.note(n, dur, key)
 		if r.percussion && !r.doc.DrumsAreKeys {
@@ -1016,7 +1022,7 @@ func (r *reader) element(e *entry, bar measSpec) model.Element {
 			// a cymbal, a plain head for a drum. Where the note is the
 			// instrument's own key the head came with it, and there is no
 			// layout here to ask anyway.
-			note.Head = r.headFor(r.perc[e.Num], n.HarmLev)
+			note.Head = r.headFor(r.perc[[2]int{e.Num, n.ID}], n.HarmLev)
 		}
 		notes = append(notes, note)
 	}

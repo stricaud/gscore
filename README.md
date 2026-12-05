@@ -6,10 +6,10 @@
 
 <p align="center">
   <b>Music notation that gives you your hours back.</b><br>
-  It reads the PDF so you do not retype it, and writes a bar as fast as you can type it.
+  It reads PDF so you do not retype it, and writes a bar as fast as you can type it.
 </p>
 
-A musical score editor built for writing music fast, by Sébastien Tricaud:
+A musical score editor built for writing music fast:
 one key per note value, a typing bar, and a continuous strip of music rather
 than a page to fight while you work. Then it plays, prints, and goes out as a
 file other programs read or a page that plays itself.

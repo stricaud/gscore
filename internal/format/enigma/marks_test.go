@@ -203,21 +203,24 @@ func TestAHairpinOpensAndClosesWhereItIsPlaced(t *testing.T) {
 // laid on the page, and a reader that knows only about the page's pool finds
 // every tempo word and every direction empty. That is how "Andante" and
 // "Andantino mosso" went missing from a Rossini that printed both.
+//
+// Written over the first bar, it is the speed the score starts in, which the
+// score keeps: on the bar as well it was printed twice.
 func TestATempoWordIsRead(t *testing.T) {
 	score := read1(t, fixture(t, enigmaMarks))
-	m := score.Parts[0].Measures[0]
-	if m.Tempo == nil {
-		t.Fatal("the bar carries no tempo mark")
+	tm := score.Tempo
+	if score.Parts[0].Measures[0].Tempo != nil {
+		t.Error("the opening tempo is on the first bar as well as the score")
 	}
-	if m.Tempo.Text != "Andante" {
-		t.Errorf("the tempo mark says %q", m.Tempo.Text)
+	if tm.Text != "Andante" || tm.Hidden {
+		t.Errorf("the tempo mark says %q (hidden %v)", tm.Text, tm.Hidden)
 	}
 	// It drives playback too, in the note it is counted in.
-	if m.Tempo.BPM != 72 {
-		t.Errorf("the speed came out %d, want 72", m.Tempo.BPM)
+	if tm.BPM != 72 {
+		t.Errorf("the speed came out %d, want 72", tm.BPM)
 	}
-	if want := (model.Duration{Num: 1, Den: 4}); m.Tempo.Unit.Reduced() != want {
-		t.Errorf("the beat came out %v, want %v", m.Tempo.Unit, want)
+	if want := (model.Duration{Num: 1, Den: 4}); tm.Unit.Reduced() != want {
+		t.Errorf("the beat came out %v, want %v", tm.Unit, want)
 	}
 }
 
@@ -227,7 +230,7 @@ func TestAMarkForEveryStaffGoesOnTheTopOne(t *testing.T) {
 	score := read1(t, fixture(t, enigmaMarks))
 	// The tempo is assigned to a list of staves rather than to one, which
 	// is how Finale says "this is for everybody".
-	if score.Parts[0].Measures[0].Tempo == nil {
+	if score.Tempo.Text != "Andante" {
 		t.Error("a mark for the whole band was dropped for naming no staff")
 	}
 	if got := score.Parts[0].Measures[1].Marker; got != "B" {

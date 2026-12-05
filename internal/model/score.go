@@ -251,6 +251,10 @@ type Tempo struct {
 	// prints "All° Moderato (♩ = 116)", and so did everybody else in 1888.
 	Parens bool
 
+	// Circa says the speed is approximate: "♩ = c. 108", as a band
+	// arrangement prints the speed of a song it did not set.
+	Circa bool `json:",omitempty"`
+
 	// ToBPM and OverBars are a speed on its way somewhere: a ritardando or
 	// an accelerando, which is not a new tempo but a journey to one.
 	//

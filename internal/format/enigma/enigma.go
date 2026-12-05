@@ -111,6 +111,8 @@ type document struct {
 		Exprs      []textExprDef      `xml:"textExprDef"`
 		ExprPlaces []measExprAssign   `xml:"measExprAssign"`
 		Categories []markingsCategory `xml:"markingsCategory"`
+		Endings    []repeatEnding     `xml:"repeatEndingStart"`
+		Passes     []repeatPasses     `xml:"repeatPassList"`
 	} `xml:"others"`
 	Details struct {
 		Holds  []gfhold         `xml:"gfhold"`
@@ -396,20 +398,34 @@ type measSpec struct {
 	Barline string `xml:"barline"`
 	Key     *int   `xml:"keySig>key"`
 
-	// Mode is which mode the signature is in, where the format says so.
-	// Only a .mus fills it: the XML of a .musx carries the same word the
-	// binary does, but no .musx has been read here with anything but a
-	// major key in it, so decomposing it there would be a guess where here
-	// it is a measurement. Zero is Major, which is both the right default
-	// and what the XML path has always assumed.
+	// Mode is which mode the signature is in. Both containers carry the
+	// same word, the accidentals in its low byte and the mode in its high
+	// one: see splitKeys, and the .mus reader, which found it first.
+	// Zero is Major.
 	Mode int `xml:"-"`
 
 	// RepeatForward opens a repeated section at this bar's left-hand edge
-	// and RepeatBack closes one at its right. Only a .mus fills these; a
-	// .musx says its repeats in records of their own, which this reader
-	// does not yet read.
+	// and RepeatBack closes one at its right. A .mus has them as bits of the
+	// bar's flags; a .musx as the two empty elements below, which settle
+	// copies across.
 	RepeatForward bool `xml:"-"`
 	RepeatBack    bool `xml:"-"`
+
+	ForRepBar *struct{} `xml:"forRepBar"`
+	BacRepBar *struct{} `xml:"bacRepBar"`
+}
+
+// repeatEnding is a first or second ending's bracket, opening at the bar
+// it is numbered by; repeatPasses, by the same number, says which times
+// through it is played.
+type repeatEnding struct {
+	Cmper int `xml:"cmper,attr"`
+}
+
+type repeatPasses struct {
+	Cmper int    `xml:"cmper,attr"`
+	Part  string `xml:"part,attr"`
+	Acts  []int  `xml:"act"`
 }
 
 type frameSpec struct {
@@ -561,7 +577,42 @@ func read(data []byte, meta metadata) (*model.Score, []string, error) {
 	if err := xml.Unmarshal(data, &doc); err != nil {
 		return nil, nil, fmt.Errorf("musx: the score inside is not readable: %w", err)
 	}
+	settle(&doc)
 	return build(doc, meta, surveyXML(data))
+}
+
+// settle puts what the XML says into the shape the .mus reader leaves it
+// in, so that build reads both alike: the key words split, and the repeat
+// signs moved from their elements onto the bars' own fields.
+func settle(doc *document) {
+	splitKeys(doc)
+	for i := range doc.Others.Bars {
+		b := &doc.Others.Bars[i]
+		b.RepeatForward = b.ForRepBar != nil
+		b.RepeatBack = b.BacRepBar != nil
+	}
+}
+
+// splitKeys takes the XML's key words apart the way the .mus reader takes
+// the binary's: the low byte counts the accidentals as a signed byte,
+// sharps up and flats down, and the high byte is the mode.
+//
+// Read whole, the word is right for every sharp key and wrong for every
+// flat one: one flat is 0xFF, which as a number is 255. Last Christmas, in
+// F, came through in C with 3321 "nonstandard key signatures" reported, and
+// since Finale writes a note as a step of the key rather than as a pitch,
+// every note of it a fourth too low.
+func splitKeys(doc *document) {
+	for i := range doc.Others.Bars {
+		b := &doc.Others.Bars[i]
+		if b.Key == nil {
+			continue
+		}
+		word := *b.Key
+		fifths := int(int8(uint8(word)))
+		b.Key = &fifths
+		b.Mode = word >> 8 & 0xff
+	}
 }
 
 // build turns one Enigma document into a score, and says what it left out.
@@ -601,6 +652,7 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 	}
 
 	bars := rd.bars()
+	endings := endingsOf(bars, &rd.doc)
 	if len(bars) == 0 {
 		return nil, nil, fmt.Errorf("musx: the file holds no bars of music")
 	}
@@ -711,6 +763,11 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 				Voices:       []*model.Voice{{}},
 				RightBarline: barlineBetween(bars, at, rd),
 			}
+			if e := endings[at]; e != nil {
+				c := *e
+				c.Numbers = append([]int(nil), e.Numbers...)
+				m.Ending = &c
+			}
 			rd.atStaff, rd.atBar = staffID, bar.Cmper
 			if h, ok := holds[[2]int{staffID, bar.Cmper}]; ok {
 				if h.Frame2 != 0 || h.Frame3 != 0 || h.Frame4 != 0 {
@@ -740,6 +797,7 @@ func build(doc document, meta metadata, census map[string]int) (*model.Score, []
 
 	// The marks Finale keeps away from the music, put back on it.
 	rd.expressions(score)
+	openingTempo(score)
 	rd.pageTexts()
 	rd.shapes()
 	rd.chordSymbols(score)
@@ -795,12 +853,10 @@ var unread = map[string]string{
 
 	"tupletDef": "tuplets",
 
-	"repeatBack":        "repeats and their endings",
-	"backRepeatBar":     "repeats and their endings",
-	"repeatEndingStart": "repeats and their endings",
-	"verse":             "lyrics",
-	"chorus":            "lyrics",
-	"section":           "lyrics",
+	// Repeats and their endings are read: see settle and endingsOf.
+	"verse":   "lyrics",
+	"chorus":  "lyrics",
+	"section": "lyrics",
 }
 
 // surveyXML counts what is in a .musx that this reader does not read.
@@ -1104,12 +1160,17 @@ func (r *reader) articulate(m *model.Marks, entry int) {
 			m.AddArticulation(model.MarcatoDown)
 		case '-':
 			m.AddArticulation(model.Tenuto)
-		case 'U':
-			m.AddArticulation(model.DownBow)
+		case 'U', 'u':
+			// The fermata, over the note and under it. Not a down-bow:
+			// Last Christmas ends every part on a 'U', and every part
+			// Finale printed from it ends on a fermata.
+			m.AddArticulation(model.Fermata)
 		case 'V':
 			m.AddArticulation(model.UpBow)
-		case 'u':
-			m.AddArticulation(model.Fermata)
+		case 0xD9:
+			// "tr", on one note: the timpani's roll at the end of Last
+			// Christmas, printed as a trill.
+			m.Trill = &model.Trill{Start: true, Stop: true}
 		default:
 			r.skip("articulation marks gscore has no name for")
 		}
@@ -1252,6 +1313,64 @@ func barlineOf(style string, r *reader) model.BarlineStyle {
 	return model.BarSingle
 }
 
+// endingsOf lays the first and second endings' brackets over the bars, by
+// their place in bars.
+//
+// Finale stores where a bracket opens and which times through it is for,
+// and not where it closes; it draws one to the end of the repeat it is
+// part of. So a bracket runs from its bar to the first bar after it that
+// sends the music back, and is closed there with a hook. One that nothing
+// sends back from — the last ending, which the music goes on from — covers
+// its own bar and is left open, which is how it is printed.
+func endingsOf(bars []measSpec, doc *document) []*model.Ending {
+	out := make([]*model.Ending, len(bars))
+	place := map[int]int{}
+	for i, b := range bars {
+		place[b.Cmper] = i
+	}
+	passes := map[int][]int{}
+	for _, p := range doc.Others.Passes {
+		if p.Part == "" {
+			passes[p.Cmper] = p.Acts
+		}
+	}
+	opens := map[int]bool{}
+	for _, e := range doc.Others.Endings {
+		if at, ok := place[e.Cmper]; ok {
+			opens[at] = true
+		}
+	}
+	for _, e := range doc.Others.Endings {
+		at, ok := place[e.Cmper]
+		if !ok || out[at] != nil {
+			continue
+		}
+		var numbers []int
+		for _, n := range passes[e.Cmper] {
+			if n > 0 {
+				numbers = append(numbers, n)
+			}
+		}
+		if len(numbers) == 0 {
+			continue
+		}
+		last, open := at, true
+		for j := at; j < len(bars); j++ {
+			if j > at && (opens[j] || bars[j].RepeatForward) {
+				break
+			}
+			if bars[j].RepeatBack {
+				last, open = j, false
+				break
+			}
+		}
+		for j := at; j <= last; j++ {
+			out[j] = &model.Ending{Numbers: numbers, Start: j == at, Stop: j == last, Open: open && j == last}
+		}
+	}
+	return out
+}
+
 // barlineBetween is the one mark drawn between a bar and the next.
 //
 // A score shows a single sign there and gscore stores a single style, on the
@@ -1282,11 +1401,14 @@ func barlineBetween(bars []measSpec, at int, r *reader) model.BarlineStyle {
 	case end:
 		return model.BarRepeatEnd
 	case start:
-		// A repeat opening straight after a double or a final bar is not
-		// something one mark can say, and the bar already written is the
-		// more important of the two — the same choice the MusicXML reader
-		// makes where a file says both.
-		if closing == model.BarSingle || closing == model.BarNone {
+		// A repeat opening after a double bar is the repeat sign: Finale
+		// prints it in place of the double bar, whose job — a new section
+		// starts here — the sign's own heavy line does. Last Christmas
+		// marks the bar before its chorus double and the chorus repeated,
+		// and every part prints the chorus's repeat sign. After a final
+		// bar it is not something one mark can say, and the bar already
+		// written is the more important of the two.
+		if closing == model.BarSingle || closing == model.BarNone || closing == model.BarDouble {
 			return model.BarRepeatStart
 		}
 	}
@@ -1353,8 +1475,89 @@ func (r *reader) text(block int) string {
 
 // enigmaText is one piece of Finale's tagged text with the tags taken out.
 func enigmaText(s string) string {
-	return strings.TrimSpace(enigmaTags.ReplaceAllString(enigmaSymbols.Replace(s), ""))
+	return strings.TrimSpace(enigmaTags.ReplaceAllString(musicRuns(enigmaSymbols.Replace(s)), ""))
 }
+
+// musicRuns turns the stretches of a text set in one of Finale's music-text
+// fonts into the signs they print as.
+//
+// A metronome mark in a tempo is typed as letters in a font whose letters
+// are notes: "Moderato (♩ = c. 108)" is stored as "Moderato" and then, in
+// EngraverTextT, "{q = c 108}" — the brace drawn as a bracket, q as a
+// crotchet and c as "c.". Taken out of its font it reads as the letters,
+// which is what Last Christmas printed before this.
+//
+// A run is in a music font where the tag says so — ^fontMus — or where it
+// names one of the music fonts themselves. The fonts that keep ordinary
+// letters, as MaestroTimes and JazzText do, are not among them.
+func musicRuns(s string) string {
+	if !strings.Contains(s, "^font") {
+		return s
+	}
+	var b strings.Builder
+	music := false
+	for len(s) > 0 {
+		loc := enigmaFont.FindStringSubmatchIndex(s)
+		if loc == nil {
+			b.WriteString(musicLetters(s, music))
+			break
+		}
+		b.WriteString(musicLetters(s[:loc[0]], music))
+		b.WriteString(s[loc[0]:loc[1]])
+		kind, name := s[loc[2]:loc[3]], strings.TrimSpace(s[loc[4]:loc[5]])
+		music = kind == "fontMus" || musicTextFonts[name]
+		s = s[loc[1]:]
+	}
+	return b.String()
+}
+
+// typedMetronome is a metronome mark at the end of a tempo's words: the
+// words, a bracket, the note, a dot, the equals sign, "c." and the number.
+var typedMetronome = regexp.MustCompile(`^(.*?)\s*(\()?\s*(♩|♪|𝅗𝅥|𝅝|𝅘𝅥𝅯)(\.)?\s*=\s*(c\.\s*)?(\d+)\s*\)?\s*$`)
+
+var metronomeUnits = map[string]model.Duration{
+	"𝅝": {Num: 1, Den: 1}, "𝅗𝅥": {Num: 1, Den: 2}, "♩": {Num: 1, Den: 4},
+	"♪": {Num: 1, Den: 8}, "𝅘𝅥𝅯": {Num: 1, Den: 16},
+}
+
+// enigmaFont is a font tag: its kind and the name it is given.
+var enigmaFont = regexp.MustCompile(`\^(fontMus|fontTxt|fontNum|font)\(([^,)]*)[^)]*\)`)
+
+// musicTextFonts are the music fonts, whose letters are all drawn as
+// music, for a run that names one without the ^fontMus that says so. Not
+// their text companions — JazzText, Broadway Copyist Text — whose letters
+// are letters: a trumpet's staff is called "Trumpet in B♭" in JazzText, and
+// read as music it was a "Trump♪t".
+var musicTextFonts = map[string]bool{
+	"Maestro": true, "EngraverFontSet": true, "Engraver Font Set": true,
+	"Petrucci": true, "Jazz": true, "Broadway Copyist": true,
+}
+
+// musicLetters is one run of text: as it is, or read as the signs a
+// music-text font draws in place of its letters. Only the signs a
+// metronome mark is made of are read; a letter with no sign here is left
+// as the letter.
+func musicLetters(s string, music bool) string {
+	if !music {
+		return s
+	}
+	// The letters between the tags, and not the tags: "^size(12)" stays
+	// what it is.
+	var b strings.Builder
+	at := 0
+	for _, loc := range enigmaTags.FindAllStringIndex(s, -1) {
+		b.WriteString(musicTextSigns.Replace(s[at:loc[0]]))
+		b.WriteString(s[loc[0]:loc[1]])
+		at = loc[1]
+	}
+	b.WriteString(musicTextSigns.Replace(s[at:]))
+	return b.String()
+}
+
+var musicTextSigns = strings.NewReplacer(
+	"w", "𝅝", "h", "𝅗𝅥", "q", "♩", "e", "♪", "x", "𝅘𝅥𝅯",
+	"{", "(", "}", ")", "c", "c.",
+)
 
 // enigmaTags matches Finale's inline markup: a caret, a word, and what it
 // takes in brackets.
@@ -1472,9 +1675,17 @@ func instrumentNamed(name string) (model.Instrument, bool) {
 // wherever it is, so an unpaired tie came out as a curve sweeping across
 // whole systems — which is what the flute part looked like before this: a
 // line of music with slurs drawn over five bars at a time.
+//
+// A tie onto the very next note at another pitch is a slur. Finale draws
+// it, as a short curve from the one note to the other: Last Christmas has
+// forty-four of them, an E into the F after it and the like, printed on
+// every part. A tie is the wrong name for a curve between two pitches and
+// a slur is the right one, and dropping them lost marks the parts show.
 func (r *reader) pairTies(p *model.Part) {
-	// Every note and chord of the staff in reading order, bars and all.
+	// Every note and chord of the staff in reading order, bars and all;
+	// and for each, whether a rest comes before the next one.
 	var line []model.Element
+	var restAfter []bool
 	for _, m := range p.Measures {
 		if len(m.Voices) == 0 {
 			continue
@@ -1483,6 +1694,11 @@ func (r *reader) pairTies(p *model.Part) {
 			switch el.(type) {
 			case *model.Note, *model.Chord:
 				line = append(line, el)
+				restAfter = append(restAfter, false)
+			case *model.Rest:
+				if len(restAfter) > 0 {
+					restAfter[len(restAfter)-1] = true
+				}
 			}
 		}
 	}
@@ -1514,12 +1730,21 @@ func (r *reader) pairTies(p *model.Part) {
 					break
 				}
 			}
+			if !tied && len(next) > 0 && !restAfter[i] {
+				// Onto the next note at another pitch: a slur, as drawn.
+				n.TieStart = false
+				if marksOf(el).SlurStart == 0 {
+					marksOf(el).SlurStart = 1
+					marksOf(line[i+1]).SlurStop++
+				}
+				tied = true
+			}
 			if !tied {
 				// A tie into nothing is not a tie. Saying so beats drawing
 				// one across the page.
 				n.TieStart = false
 				r.skip("ties Finale left on a note that is not held into " +
-					"the next one, and does not draw either")
+					"the next one")
 			}
 		}
 	}
@@ -1715,6 +1940,30 @@ func (r *reader) tempoMark(score *model.Score, a measExprAssign, def textExprDef
 			t.BPM, t.Unit = def.Value, unit
 		}
 	}
+	// A metronome mark typed into the words — "Moderato (♩ = c. 108)" —
+	// is the mark itself, and is drawn as one: the words, then the note
+	// and the number. Left in the words, a speed that plays is printed a
+	// second time after them.
+	if m := typedMetronome.FindStringSubmatch(words); m != nil {
+		unit, ok := metronomeUnits[m[3]]
+		if ok && m[4] != "" {
+			unit = unit.Scale(3, 2)
+		}
+		n, _ := strconv.Atoi(m[6])
+		if ok && n > 0 {
+			t.Text = strings.TrimSpace(m[1])
+			t.Parens = m[2] != ""
+			t.Circa = m[5] != ""
+			if t.BPM == 0 {
+				t.BPM, t.Unit = n, unit
+			} else if t.Unit.Cmp(unit) != 0 {
+				// Played in another beat than it is printed in: the
+				// speed in the printed one, which is the same speed.
+				t.BPM = int(float64(t.BPM)*t.Unit.Float()/unit.Float() + 0.5)
+				t.Unit = unit
+			}
+		}
+	}
 	if t.Text == "" && t.BPM == 0 {
 		r.skipWhat("tempo marks with no words and no speed in them", atBar(a.Meas))
 		return
@@ -1731,6 +1980,34 @@ func (r *reader) tempoMark(score *model.Score, a measExprAssign, def textExprDef
 		return
 	}
 	m.Tempo = &t
+}
+
+// openingTempo makes the tempo written over the first bar the speed the
+// score starts in, which is where the score keeps it; left on the bar as
+// well, it is printed twice. A score with nothing written there starts at
+// the speed it always has, and prints none: Finale draws no tempo nobody
+// wrote.
+func openingTempo(score *model.Score) {
+	var first *model.Tempo
+	for _, p := range score.Parts {
+		if len(p.Measures) > 0 && p.Measures[0].Tempo != nil {
+			if first == nil {
+				first = p.Measures[0].Tempo
+			}
+			p.Measures[0].Tempo = nil
+		}
+	}
+	switch {
+	case first == nil:
+		score.Tempo.Hidden = true
+	case first.BPM == 0:
+		// Words and no speed: the speed it has, unprinted.
+		t := *first
+		t.BPM, t.Unit, t.Silent = score.Tempo.BPM, score.Tempo.Unit, true
+		score.Tempo = t
+	default:
+		score.Tempo = *first
+	}
 }
 
 // rehearsalMark names a bar with the letter a conductor calls it by.

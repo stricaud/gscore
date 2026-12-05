@@ -3089,6 +3089,9 @@ func (e *engraver) drawTempoAt(t model.Tempo, x, y float64) float64 {
 		at += e.drawMetronomeNote(t.Unit, at, y)
 		if t.From.IsZero() {
 			label := "= " + itoa(bpm)
+			if t.Circa {
+				label = "= c. " + itoa(bpm)
+			}
 			e.lay.Texts = append(e.lay.Texts, Text{
 				S: label, X: at + 0.45, Y: y, Size: 2.0, Anchor: "start",
 			})

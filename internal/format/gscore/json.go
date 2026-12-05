@@ -232,6 +232,10 @@ type tempoDoc struct {
 	// From is the beat on the left of a mark written as one beat equalling
 	// another, in place of the number. See model.Tempo.From.
 	From string `json:"from,omitempty"`
+	// Parens brackets the metronome mark and Circa prints "c." before the
+	// number: "Moderato (♩ = c. 108)". See model.Tempo.
+	Parens bool `json:"parens,omitempty"`
+	Circa  bool `json:"circa,omitempty"`
 }
 
 type partDoc struct {
@@ -693,7 +697,8 @@ func encodeScore(s *model.Score) *scoreDoc {
 			BPM: s.Tempo.BPM, Unit: durString(s.Tempo.Unit), Text: s.Tempo.Text,
 			Silent: s.Tempo.Silent, Hidden: s.Tempo.Hidden,
 			ToBPM: s.Tempo.ToBPM, OverBars: s.Tempo.OverBars,
-			From: fromString(s.Tempo.From),
+			From:   fromString(s.Tempo.From),
+			Parens: s.Tempo.Parens, Circa: s.Tempo.Circa,
 		},
 	}
 	for _, g := range s.Groups {
@@ -828,7 +833,8 @@ func encodeScore(s *model.Score) *scoreDoc {
 					BPM: m.Tempo.BPM, Unit: durString(m.Tempo.Unit),
 					Text: m.Tempo.Text, Silent: m.Tempo.Silent, Hidden: m.Tempo.Hidden,
 					ToBPM: m.Tempo.ToBPM, OverBars: m.Tempo.OverBars,
-					From: fromString(m.Tempo.From),
+					From:   fromString(m.Tempo.From),
+					Parens: m.Tempo.Parens, Circa: m.Tempo.Circa,
 				}
 			}
 			if m.Ending != nil {
@@ -1131,7 +1137,8 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 		BPM: bpm, Unit: unit, Text: doc.Tempo.Text,
 		Silent: doc.Tempo.Silent, Hidden: doc.Tempo.Hidden,
 		ToBPM: doc.Tempo.ToBPM, OverBars: doc.Tempo.OverBars,
-		From: parseFrom(doc.Tempo.From),
+		From:   parseFrom(doc.Tempo.From),
+		Parens: doc.Tempo.Parens, Circa: doc.Tempo.Circa,
 	}
 	if c := doc.Cursor; c != nil {
 		s.Cursor = &model.Cursor{
@@ -1276,7 +1283,8 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 					BPM: td.BPM, Unit: unit, Text: td.Text,
 					Silent: td.Silent, Hidden: td.Hidden,
 					ToBPM: td.ToBPM, OverBars: td.OverBars,
-					From: parseFrom(td.From),
+					From:   parseFrom(td.From),
+					Parens: td.Parens, Circa: td.Circa,
 				}
 			}
 			if md.Ending != nil {

@@ -432,10 +432,11 @@ func TestTheTransposition(t *testing.T) {
 // A tie is kept when the note is actually held into the next one, and taken
 // away when it is not.
 //
-// Finale leaves a tie mark on a note whose neighbour has since changed
-// pitch, and simply does not draw it. gscore draws a tie to the next note of
-// that pitch wherever it is, so a stale mark came out as a curve sweeping
-// across whole systems — which is what the flute part looked like.
+// A tie mark on a note whose neighbour is another pitch is not a tie. gscore
+// draws a tie to the next note of that pitch wherever it is, so kept, it
+// came out as a curve sweeping across whole systems — which is what the
+// flute part looked like. Onto the very next note it is the slur Finale
+// draws (see TestATieOntoAnotherPitchIsASlur); into a rest, nothing.
 func TestTiesThatGoNowhereAreNotDrawn(t *testing.T) {
 	score := read1(t, fixture(t, enigmaSample))
 	bar := score.Parts[0].Measures[0].Voices[0].Elements

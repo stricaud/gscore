@@ -588,6 +588,14 @@ function documentName(i) {
     (i.unsaved ? " *" : "");
 }
 
+// tellTabPlaying says, to the strip of tabs, that this score has started
+// playing or has stopped. With several scores open the music goes on while
+// another tab is looked at, and the strip is where somebody looks to find
+// which one it is coming from. See tabs.js.
+function tellTabPlaying(on) {
+  if (tabsHost && tabsHost.playing) tabsHost.playing(window, on);
+}
+
 // documentLabel is what its tab says, where that is shorter than its name:
 // a movement goes by its own title there, because fourteen tabs that all
 // begin with the name of the file tell nobody which is which.

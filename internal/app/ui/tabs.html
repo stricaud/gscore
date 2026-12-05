@@ -64,6 +64,19 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The score that is playing: the play button's triangle, in its colour,
+     in front of the name. Not shrunk away with a long name, which is when
+     the tab is hardest to tell from its neighbours. */
+  .tab .sound {
+    flex: none;
+    width: 0;
+    height: 0;
+    border-left: 8px solid var(--accent);
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+  }
+  .tab .sound[hidden] { display: none; }
+  .tab.playing .name { color: var(--ink); }
   .tab .close {
     flex: none;
     width: 18px;

@@ -940,6 +940,7 @@ async function playNow(opts) {
   // to begin again rather than carry on from the last playing.
   cursorFrom = 0;
   $("#play-btn").classList.add("active");
+  tellTabPlaying(true);
   const where = from > 0
     ? ` from bar ${(cursorAt(pb.measures, from)?.measure ?? 0) + 1}`
     : "";
@@ -1740,6 +1741,7 @@ function silence() {
     if (state.harm.open) void refreshHarmonics();
   }
   $("#play-btn").classList.remove("active");
+  tellTabPlaying(false);
 }
 
 // stop goes back to the beginning.

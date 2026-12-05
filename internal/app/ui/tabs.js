@@ -119,6 +119,13 @@
     const el = document.createElement("div");
     el.className = "tab";
     el.setAttribute("role", "tab");
+    // The mark of a score that is playing, shown while it is: see playing.
+    const sound = document.createElement("span");
+    sound.className = "sound";
+    sound.title = "Playing";
+    sound.setAttribute("role", "img");
+    sound.setAttribute("aria-label", "Playing");
+    sound.hidden = true;
     const name = document.createElement("span");
     name.className = "name";
     name.textContent = "untitled";
@@ -127,9 +134,9 @@
     close.type = "button";
     close.title = "Close this score";
     close.textContent = "×";
-    el.append(name, close);
+    el.append(sound, name, close);
 
-    const tab = { token, frame, el, label: name, name: "", ready: false, waiting: [], from };
+    const tab = { token, frame, el, label: name, sound, name: "", ready: false, waiting: [], from };
     el.addEventListener("mousedown", (e) => {
       if (e.target === close) return;
       select(tab);
@@ -450,11 +457,28 @@
       return "elsewhere";
     },
 
+    // playing is a score saying it has started playing, or has stopped.
+    //
+    // The music goes on when another tab is brought to the front, and then
+    // nothing on the screen says where it is coming from. So the tab it is
+    // coming from carries a mark for as long as it sounds: the triangle of
+    // the play button, which is what was pressed to start it.
+    playing(win, on) {
+      const tab = tabOf(win);
+      if (!tab) return;
+      tab.sound.hidden = !on;
+      tab.el.classList.toggle("playing", !!on);
+    },
+
     // ready is the editor in a tab saying it can be talked to.
     ready(win) {
       const tab = tabOf(win);
       if (!tab) return;
       tab.ready = true;
+      // An editor that has just come up is not playing, whatever the one
+      // it replaced in this frame was doing.
+      tab.sound.hidden = true;
+      tab.el.classList.remove("playing");
       for (const name of tab.waiting.splice(0)) win.gscoreCommand?.(name);
       if (tab === active) {
         native("menus");

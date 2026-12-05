@@ -241,6 +241,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate,
             // Once: the page is up and talking, so there is nothing to wait
             // for and nothing to retry.
             rebuildMenus(tries: 1)
+        case "close-window":
+            // Command-W with one tab left. A tab is the page's to close and
+            // it closes its own; the last of them is the window, which is
+            // ours, so the page asks. Through performClose, so that the
+            // window is asked first whether it may — the same question the
+            // red button puts.
+            window.performClose(nil)
         case let title where title.hasPrefix("title:"):
             // What the score is called, with a star on it while there is
             // work that is not on the disk. The page is the only thing that

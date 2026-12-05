@@ -42,7 +42,7 @@ test("the editor tells the strip when it starts playing and when it stops", () =
 });
 
 test("the strip marks the tab that is playing, and no other", () => {
-  assert.match(tabs, /playing\(win, on\) \{\s*const tab = tabOf\(win\);\s*if \(!tab\) return;\s*tab\.sound\.hidden = !on;\s*tab\.el\.classList\.toggle\("playing", !!on\);/);
+  assert.match(tabs, /playing\(win, on\) \{\s*const tab = tabOf\(win\);\s*if \(!tab\) return;\s*tab\.sound\.hidden = !on;\s*tab\.el\.classList\.toggle\("playing", !!on\);\s*arrows\(\);/);
   // The mark is in every tab, hidden until its score plays, in front of
   // the name.
   assert.ok(tabs.includes('sound.hidden = true;'));

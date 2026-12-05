@@ -41,7 +41,50 @@
     return;
   }
 
+  // The strip: a row of tabs that scrolls where there are more than fit,
+  // and an arrow at each end to scroll it by, as a browser has.
   const strip = document.getElementById("tabs");
+  const row = document.createElement("div");
+  row.className = "tabs-row";
+  const arrow = (cls, label, by) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tabs-arrow " + cls;
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    b.hidden = true;
+    // Most of a stripful at a press, so that a tab at the edge is still in
+    // sight afterwards and the place is not lost.
+    b.addEventListener("click", () => {
+      row.scrollBy({ left: by * Math.max(120, row.clientWidth * 0.75), behavior: "smooth" });
+    });
+    return b;
+  };
+  const earlier = arrow("earlier", "Earlier tabs", -1);
+  const later = arrow("later", "Later tabs", 1);
+  strip.append(earlier, row, later);
+
+  // arrows shows the two where the tabs do not all fit, each greyed at the
+  // end it leads to. Both or neither: one appearing by itself would move
+  // every tab under the pointer by its own width.
+  function arrows() {
+    const over = row.scrollWidth > row.clientWidth + 1;
+    earlier.hidden = later.hidden = !over;
+    earlier.disabled = row.scrollLeft <= 0;
+    later.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
+  }
+  row.addEventListener("scroll", arrows);
+  window.addEventListener("resize", arrows);
+
+  // reveal scrolls the row just far enough to show a tab whole. The row and
+  // nothing else: scrollIntoView moves everything that can scroll, the page
+  // included.
+  function reveal(tab) {
+    const r = row.getBoundingClientRect();
+    const t = tab.el.getBoundingClientRect();
+    if (t.left < r.left) row.scrollLeft -= r.left - t.left + 8;
+    else if (t.right > r.right) row.scrollLeft += t.right - r.right + 8;
+  }
   const bar = document.getElementById("menubar");
   const frames = document.getElementById("frames");
 
@@ -93,7 +136,14 @@
 
   function render() {
     strip.hidden = tabs.length < 2;
-    strip.replaceChildren(...tabs.map((t) => t.el));
+    // Put in again only where the tabs are not the ones there, in that
+    // order. This runs every time a score says its name, and taking every
+    // tab out and putting it back each time is a strip that cannot be
+    // relied on to be where it was left.
+    const want = tabs.map((t) => t.el);
+    if (want.length !== row.children.length || want.some((el, i) => row.children[i] !== el)) {
+      row.replaceChildren(...want);
+    }
     for (const t of tabs) {
       const on = t === active;
       t.el.classList.toggle("active", on);
@@ -103,10 +153,8 @@
     }
     if (active) {
       document.title = (active.name ? baseName(active.name) + " — " : "") + "Gscore";
-      // Where the strip has more tabs than it has room for, the one in
-      // front is the one in sight.
-      active.el.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     }
+    arrows();
   }
 
   function addTab(token, run, from) {
@@ -165,6 +213,12 @@
       /* not loaded yet */
     }
     if (changed) {
+      // The tab that has come to the front is brought into sight, here and
+      // nowhere else. It was done every time the strip was drawn, which is
+      // every time a score says its name or the window takes the keys: a
+      // strip scrolled along by hand to find a tab jumped back under the
+      // pointer, and the press meant for one tab landed on another.
+      reveal(tab);
       // The application's title bar and menu bar are about the score in
       // front, so they are told whenever that changes.
       if (tab.name) native("title:" + tab.name);
@@ -333,7 +387,30 @@
   window.addEventListener("blur", closeMenus);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") closeMenus();
+    if (closesTab(e)) {
+      e.preventDefault();
+      closeFront();
+    }
   });
+
+  // closesTab says a keystroke is the one that closes a tab: W with Command
+  // or Control and nothing else, as in everything that has tabs.
+  function closesTab(e) {
+    return (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey &&
+      String(e.key).toLowerCase() === "w";
+  }
+
+  // closeFront closes the tab in front. The last one is the window's own to
+  // close, so where there is only one the application is asked to, and
+  // anywhere else nothing happens: a page cannot shut the window it is in.
+  function closeFront() {
+    if (!active) return;
+    if (tabs.length < 2) {
+      native("close-window");
+      return;
+    }
+    void closeTab(active);
+  }
 
   // closeTab lets go of a score, asking first about work that is not saved.
   async function closeTab(tab, { ask = true } = {}) {
@@ -468,6 +545,7 @@
       if (!tab) return;
       tab.sound.hidden = !on;
       tab.el.classList.toggle("playing", !!on);
+      arrows();
     },
 
     // ready is the editor in a tab saying it can be talked to.
@@ -495,6 +573,8 @@
       tab.name = name;
       tab.label.textContent = label || baseName(name) || "untitled";
       tab.el.title = name;
+      // A name is as wide as it is long, so what fits has changed.
+      arrows();
       if (tab === active) {
         native("title:" + name);
         render();
@@ -524,6 +604,16 @@
           /* not loaded, and will say what it is when it is */
         }
       }
+    },
+
+    // closesTab and closeFront are the keystroke that closes a tab, for the
+    // editor in a tab: the keys are its own while it is being worked in,
+    // and it hands this one on.
+    closesTab(e) {
+      return closesTab(e);
+    },
+    closeFront(win) {
+      if (tabOf(win) === active) closeFront();
     },
 
     // sync gives a tab to every score the server has open and this page

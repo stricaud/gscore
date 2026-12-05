@@ -31,13 +31,13 @@ assert.ok(command && select, "tabs.js no longer has gscoreCommand and select as 
 
 function page() {
   const window = {};
-  const make = new Function("window", "render", "native", "copyMenus", `
+  const make = new Function("window", "render", "native", "copyMenus", "reveal", `
     let active = null;
     const early = [];
     ${command[0]}
     ${select[0]}
     return { select, front: () => active };`);
-  return { window, ...make(window, () => {}, () => {}, () => {}) };
+  return { window, ...make(window, () => {}, () => {}, () => {}, () => {}) };
 }
 
 // A tab whose editor has, or has not yet, said it can be talked to.

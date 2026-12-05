@@ -1901,6 +1901,16 @@ const REPEATED_GROUPS = new Set(["Tuplets", "Marks", "Accidentals", "Voices"]);
 
 function setupKeys() {
   document.addEventListener("keydown", (e) => {
+    // Closing the tab this score is in, which is the strip's to do and is
+    // the same wherever the keys happen to be: in a word being typed as
+    // much as on the staff. Not under a question that is waiting for an
+    // answer, which is dealt with first.
+    if (tabsHost && tabsHost.closesTab && tabsHost.closesTab(e) &&
+        !document.querySelector("dialog[open]")) {
+      e.preventDefault();
+      tabsHost.closeFront(window);
+      return;
+    }
     if (e.target.matches("input, textarea")) return;
 
     // Catching a keystroke for the shortcuts window, which is the one thing

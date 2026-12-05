@@ -620,6 +620,103 @@ function nameOf(part) {
 
 // placeSprints puts each button beside its own staff, and takes away the
 // ones whose staff has scrolled off the panel.
+// The bar numbers, when the ones on the page have scrolled away.
+//
+// A bar's number is written once, over the top staff of its system. That is
+// the right place on paper and no help in a score of twenty staves looked at
+// from the bottom: with the trombones and the basses in front of you the
+// numbers are a screen and a half up, and during a rehearsal "where are we"
+// is the one thing that has to be answerable at a glance.
+//
+// So they follow, the way the staff names do: along the top of the view,
+// each over its own barline, for as long as the system they belong to is
+// crossing the top of the view and its own numbers are above it. Never at
+// the same time as the real ones.
+
+// pinnedBarNumbers is which bars want a number along the top of a view, and
+// where: every bar whose own number is above the view's top while the bar
+// itself is still crossing it. In the page's own terms — bars as they were
+// drawn, a view as so many points of the drawing — so that it can be worked
+// out without a page.
+function pinnedBarNumbers(hits, view) {
+  const bars = new Map();
+  for (const h of hits || []) {
+    if (h.measure === undefined || h.measure === null) continue;
+    const tall = h.staffHeight || 4;
+    const b = bars.get(h.measure);
+    if (!b) {
+      bars.set(h.measure, { measure: h.measure, x: h.x0, top: h.staffTop, bottom: h.staffTop + tall });
+      continue;
+    }
+    b.x = Math.min(b.x, h.x0);
+    b.top = Math.min(b.top, h.staffTop);
+    b.bottom = Math.max(b.bottom, h.staffTop + tall);
+  }
+  const out = [];
+  for (const b of bars.values()) {
+    // Its own number stands a little over its top staff: still in sight,
+    // there is nothing to add.
+    if (b.top - view.over >= view.top) continue;
+    // And a bar wholly above the view, or below it, is not being read.
+    if (b.bottom <= view.top + view.room || b.top >= view.bottom) continue;
+    if (b.x < view.left || b.x > view.right) continue;
+    out.push({ measure: b.measure, x: b.x });
+  }
+  out.sort((p, q) => p.x - q.x);
+  // Not one on top of another: in a run of narrow bars every other number
+  // is still enough to count from.
+  const kept = [];
+  for (const b of out) {
+    if (kept.length && b.x - kept[kept.length - 1].x < view.apart) continue;
+    kept.push(b);
+  }
+  return kept;
+}
+
+function drawBarNumbers() {
+  const box = $("#bar-numbers");
+  if (!box) return;
+  const wrap = $("#canvas-wrap");
+  const svg = currentSVG();
+  const z = state.zoom;
+  if (!wrap || !svg || !z || !(state.hits || []).length) {
+    if (!box.hidden) {
+      box.hidden = true;
+      box.textContent = "";
+    }
+    return;
+  }
+  const here = wrap.getBoundingClientRect();
+  const drawing = svg.getBoundingClientRect();
+  // The view, in the drawing's own measure.
+  const view = {
+    top: (here.top - drawing.top) / z,
+    bottom: (here.bottom - drawing.top) / z,
+    left: (here.left - drawing.left) / z,
+    right: (here.right - drawing.left) / z - 3,
+    // How far over its staff a number stands, how much of a bar has to be
+    // in sight for it to count as being read, and how far apart two
+    // numbers have to be to be read as two.
+    over: 3, room: 4, apart: 34 / z,
+  };
+  const want = pinnedBarNumbers(state.hits, view);
+  box.hidden = !want.length;
+  // The same few elements, moved: this runs whenever the view moves.
+  while (box.children.length > want.length) box.lastChild.remove();
+  while (box.children.length < want.length) {
+    const el = document.createElement("span");
+    el.className = "bar-number";
+    box.appendChild(el);
+  }
+  const origin = box.getBoundingClientRect();
+  want.forEach((b, i) => {
+    const el = box.children[i];
+    const n = String(barNumberOf(b.measure));
+    if (el.textContent !== n) el.textContent = n;
+    el.style.left = (drawing.left + b.x * z - origin.left) + "px";
+  });
+}
+
 function placeSprints(rows, box, svg, wrap) {
   const z = state.zoom;
   const here = box.getBoundingClientRect();
@@ -746,6 +843,7 @@ function setupVirtualDraw() {
     // are not, so they move whenever the view does.
     drawSprints();
     drawStaffNames();
+    drawBarNumbers();
     if (!state.tiles) return; // the whole score is in the page
     void ensureTiles();
   };
@@ -802,6 +900,7 @@ async function drawScore() {
     }
     $("#canvas").innerHTML = await res.text();
     drawSprints();
+    drawBarNumbers();
     return;
   }
 
@@ -833,6 +932,7 @@ async function drawScore() {
 
   await ensureTiles();
   drawSprints();
+  drawBarNumbers();
 }
 
 // drawBook puts every score in the file on screen, one under another.
@@ -1093,6 +1193,7 @@ async function reload() {
     placeCursorOnOpen();
     // The sprints come from the hit regions, which are only just here.
     drawSprints();
+    drawBarNumbers();
   } finally {
     idle();
   }

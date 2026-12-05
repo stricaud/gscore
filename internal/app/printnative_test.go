@@ -39,7 +39,7 @@ func macSource(t *testing.T, name string) string {
 }
 
 func TestTheMacApplicationIsAskedToPrint(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	body := js[strings.Index(js, "async function printScore()"):]
 	if i := strings.Index(body, "\n}\n"); i > 0 {

@@ -22,8 +22,9 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
-const src = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const src = appSource();
 
 test("the options that act are the ones that are actions", () => {
   // The soundfonts themselves must not act on being picked: picking one is

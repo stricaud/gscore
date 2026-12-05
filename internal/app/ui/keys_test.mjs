@@ -19,8 +19,9 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
-const src = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const src = appSource();
 
 // The table and the two functions that read it, taken out as they are
 // written. Nothing in them is called, so the commands they would run need

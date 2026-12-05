@@ -32,10 +32,11 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
 const here = (f) => readFileSync(new URL("./" + f, import.meta.url), "utf8");
 const html = here("index.html");
-const js = here("app.js");
+const js = appSource();
 const i18n = here("i18n.js");
 
 // Not every "measure" is the musical one.

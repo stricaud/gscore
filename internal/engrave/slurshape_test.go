@@ -217,3 +217,18 @@ func TestATieIsGivenRoom(t *testing.T) {
 		t.Errorf("asked for three spaces the tie is %.2f, and %.2f before", long, short)
 	}
 }
+
+// A rolled-chord sign left on a rest is not drawn, and is not the end of
+// the drawing either: the engraver measured the rest as a chord and fell
+// over, and the score could not be shown again.
+func TestAnArpeggioOnARestDrawsNothing(t *testing.T) {
+	s := model.NewScore()
+	rest := &model.Rest{Dur: model.Duration{Num: 1, Den: 2}}
+	rest.Arpeggio = &model.Arpeggio{}
+	one := &model.Note{Pitch: model.Pitch{Step: model.StepC, Octave: 5}, Dur: model.Duration{Num: 1, Den: 2}}
+	one.Arpeggio = &model.Arpeggio{}
+	s.Parts[0].Measures[0].Voices[0].Elements = []model.Element{rest, one}
+	if lay := Engrave(s, DefaultOptions()); lay == nil || len(lay.Hits) == 0 {
+		t.Fatal("nothing was drawn")
+	}
+}

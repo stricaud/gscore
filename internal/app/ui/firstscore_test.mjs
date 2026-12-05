@@ -18,10 +18,11 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
 const read = (name) => readFileSync(new URL("./" + name, import.meta.url), "utf8");
 const src = read("firstscore.js");
-const app = read("app.js");
+const app = appSource();
 const html = read("index.html");
 const i18n = read("i18n.js");
 
@@ -401,7 +402,12 @@ test("a sentence is filled in with what it names", () => {
 
 test("it is on the Help menu, comes up at the start, and can be told not to", () => {
   assert.match(html, /data-menu="help"[\s\S]*?data-action="first-score"><span>Write your first score…<\/span>/);
-  assert.match(html, /<script src="app\.js"><\/script>\s*<script src="firstscore\.js"><\/script>/);
+  // After the editor, all of it: the guide calls into the editor and is
+  // looked for by it once it has started.
+  const scripts = [...html.matchAll(/<script src="([a-z-]+\.js)"><\/script>/g)].map((m) => m[1]);
+  const lastOfTheEditor = Math.max(...scripts.map((f, i) => (/^app(-[a-z]+)?\.js$/.test(f) ? i : -1)));
+  assert.equal(scripts[lastOfTheEditor + 1], "firstscore.js",
+    "the guide is not loaded straight after the editor");
   assert.match(app, /case "first-score": firstScoreStart\(\); break;/);
   assert.match(app, /"first-score": '<path/);
   // After the score is on the screen, which is what it looks at.

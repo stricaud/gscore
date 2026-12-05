@@ -23,8 +23,9 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
-const src = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const src = appSource();
 
 // The renderer lives inside ask(), which is a dialog; lifting the function
 // out is how the rest of these tests reach into app.js too.

@@ -34,12 +34,37 @@ func readUI(t *testing.T, name string) string {
 	return string(b)
 }
 
+// editorScript is a script tag for one piece of the editor: app.js itself,
+// or one of the app-*.js files it was divided into.
+var editorScript = regexp.MustCompile(`<script src="(app(?:-[a-z]+)?\.js)"></script>`)
+
+// readEditor is the editor's own script, whole: app.js and the app-*.js
+// files beside it, joined in the order the page loads them.
+//
+// It is one program in one scope, divided by subject, and what these tests
+// ask is whether the program does something — not which file it does it
+// in. Which pieces there are is read from index.html, since the page is
+// what decides.
+func readEditor(t *testing.T) string {
+	t.Helper()
+	var all strings.Builder
+	pieces := editorScript.FindAllStringSubmatch(readUI(t, "index.html"), -1)
+	if len(pieces) == 0 {
+		t.Fatal("index.html loads no app.js")
+	}
+	for _, m := range pieces {
+		all.WriteString(readUI(t, m[1]))
+		all.WriteByte('\n')
+	}
+	return all.String()
+}
+
 // TestEveryMenuActionIsHandled is the one that matters most: a menu item that
 // does nothing is the worst kind of bug, because it looks like the program
 // working.
 func TestEveryMenuActionIsHandled(t *testing.T) {
 	html := readUI(t, "index.html")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	// What the markup asks for.
 	wanted := map[string]bool{}
@@ -78,7 +103,7 @@ func TestEveryMenuActionIsHandled(t *testing.T) {
 // does. A kind nobody reads is a button that does nothing.
 func TestEveryPaletteKindIsHandled(t *testing.T) {
 	palette := readUI(t, "palette.js")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	// The keys an item can carry, other than how it is drawn.
 	kinds := map[string]bool{}
@@ -138,7 +163,7 @@ func functionBody(src, decl string) string {
 
 // TestPaletteActionLivesInAppJS guards the file the branches have to be in.
 func TestPaletteActionLivesInAppJS(t *testing.T) {
-	if !strings.Contains(readUI(t, "app.js"), "function paletteAction") {
+	if !strings.Contains(readEditor(t), "function paletteAction") {
 		t.Error("paletteAction is not in app.js, so its branches will not run")
 	}
 }
@@ -191,7 +216,7 @@ func TestPartCardRowsAreScoped(t *testing.T) {
 // markup — showModal on null throws and the menu entry appears dead.
 func TestEveryDialogExists(t *testing.T) {
 	html := readUI(t, "index.html")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	have := map[string]bool{}
 	for _, m := range regexp.MustCompile(
@@ -254,7 +279,7 @@ func TestOnePlaceDecidesThePointer(t *testing.T) {
 // element the renderer writes into has to be in the page.
 func TestDrumPadsAreWired(t *testing.T) {
 	html := readUI(t, "index.html")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	css := readUI(t, "style.css")
 
 	for _, id := range []string{"drumpad", "drumpad-grid", "drumpad-kit", "drumpad-note"} {
@@ -289,7 +314,7 @@ func TestDrumPadsAreWired(t *testing.T) {
 // a key" is itself a dialog, so with that guard first nothing could ever be
 // caught and every Change button did nothing.
 func TestTheKeyCatcherComesBeforeTheDialogGuard(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	start := strings.Index(js, "function setupKeys()")
 	if start < 0 {
 		t.Fatal("app.js has no setupKeys")
@@ -318,7 +343,7 @@ func TestTheKeyCatcherComesBeforeTheDialogGuard(t *testing.T) {
 // that finds "d" bound to stem-down and the pads under the left hand never
 // fire, which looks like the shortcuts on the pads being decoration.
 func TestDrumLettersAreTestedBeforeTheEditingLetters(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	drum := strings.Index(js, "drumPadForKey(e.key)")
 	if drum < 0 {
@@ -353,7 +378,7 @@ func TestDrumLettersAreTestedBeforeTheEditingLetters(t *testing.T) {
 // which looks like playback having lost its place rather than like a missing
 // addition.
 func TestTheCursorIsPlacedAgainstItsOwnTune(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	body := functionBody(js, "function followCursor")
 	if body == "" {
@@ -373,7 +398,7 @@ func TestTheCursorIsPlacedAgainstItsOwnTune(t *testing.T) {
 // somebody means, so it has to mean the one they are looking at. Without
 // this, scrolling to a tune and pressing space played the first one.
 func TestPlayFollowsTheTuneOnScreen(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	// playNow, because play itself is now the wrapper that says what it is
 	// doing while a symphony is got ready. The choosing is still one place.
@@ -401,7 +426,7 @@ func TestPlayFollowsTheTuneOnScreen(t *testing.T) {
 // A renamed id or a typo in one of the two files is enough.
 func TestEveryElementTheScriptAsksForExists(t *testing.T) {
 	html := readUI(t, "index.html")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	// Some elements are built by the script itself and are not in the page
 	// until it runs, so its own markup counts as well as the document's.
@@ -444,7 +469,7 @@ func TestEveryElementTheScriptAsksForExists(t *testing.T) {
 // the same bargain the rest of this file makes: nothing compiles the
 // interface, so the checks are the ones a compiler would do.
 func TestTheCursorSurvivesARedraw(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	body := functionBody(js, "function moveCursor(")
 	if body == "" {
@@ -473,7 +498,7 @@ func TestTheCursorSurvivesARedraw(t *testing.T) {
 // that it is kept. A sharp beside the flat is the kind of mistake nobody
 // notices and everybody trips over.
 func TestEveryMenuIconIsTheGlyphItSaysItIs(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	start := strings.Index(js, "const MENU_ICONS = {")
 	if start < 0 {
 		t.Fatal("there is no menu icon table")
@@ -581,7 +606,7 @@ func unescape(s string) string {
 // and a fingering panel that disagrees with the page about which note is
 // being pointed at is worse than no panel.
 func TestTheFingeringPanelReadsTheStaffTheWayTheEngraverDrewIt(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	body := functionBody(js, "function midiForStep")
 	if body == "" {
 		t.Fatal("there is no midiForStep; this guard needs updating")
@@ -670,7 +695,7 @@ func TestTheChromeIsTranslated(t *testing.T) {
 		add("a palette section", m[1])
 	}
 
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	table := js[strings.Index(js, "const KEY_BINDINGS"):]
 	for _, m := range regexp.MustCompile(`label:\s*"((?:[^"\\]|\\.)*)"`).
 		FindAllStringSubmatch(table, -1) {
@@ -769,7 +794,7 @@ func TestNoFrenchIsLeftBehind(t *testing.T) {
 	// Run together the way the dictionary holds them: a sentence is written
 	// across several lines of markup and the dictionary keys it as one.
 	all := regexp.MustCompile(`\s+`).ReplaceAllString(
-		readUI(t, "index.html")+readUI(t, "palette.js")+readUI(t, "app.js")+
+		readUI(t, "index.html")+readUI(t, "palette.js")+readEditor(t)+
 			readUI(t, "firstscore.js")+knobWords(), " ")
 	// What script puts on the screen itself, which is in neither table.
 	spoken := map[string]bool{
@@ -826,7 +851,7 @@ func knobWords() string {
 // wire that breaks silently, leaving a menu bar with the words and none of
 // the pictures and nothing anywhere saying why.
 func TestTheMacMenuBarIsGivenTheIcons(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	tree := js[strings.Index(js, "window.gscoreMenuTree"):]
 	if i := strings.Index(tree, "\n  };"); i > 0 {
 		tree = tree[:i]
@@ -869,7 +894,7 @@ func TestTheMacMenuBarIsGivenTheIcons(t *testing.T) {
 // decided your score has no bars of rest worth counting.
 func TestTheMultiMeasureRestBoxReachesThePrinterAndTheExporter(t *testing.T) {
 	html := readUI(t, "index.html")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	if !strings.Contains(html, `id="print-multirest"`) {
 		t.Fatal("the print dialog has no multi-measure rest box")
@@ -921,7 +946,7 @@ func TestTheMultiMeasureRestBoxReachesThePrinterAndTheExporter(t *testing.T) {
 // is the case where something was lost.
 func TestOpeningAPDFSaysWhatItLoses(t *testing.T) {
 	html := readUI(t, "index.html")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 
 	if !strings.Contains(html, `data-action="import-pdf"`) {
 		t.Error("File ▸ Import has no PDF entry")
@@ -952,7 +977,7 @@ func TestOpeningAPDFSaysWhatItLoses(t *testing.T) {
 // to overrule it.
 func TestTheGuessAtTheStaffGroupingCanBeSeenAndOverruled(t *testing.T) {
 	html := readUI(t, "index.html")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	css := readUI(t, "style.css")
 
 	for _, id := range []string{
@@ -1014,7 +1039,7 @@ func TestTheGuessAtTheStaffGroupingCanBeSeenAndOverruled(t *testing.T) {
 // The helpers are few and their names are short, which is what makes this
 // worth checking rather than trusting: ask, status, action.
 func TestNoParameterShadowsAHelper(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	helpers := []string{"ask", "status", "action", "mark"}
 	decl := regexp.MustCompile(`function\s+(\w+)\s*\(([^)]*)\)`)
 	for _, m := range decl.FindAllStringSubmatch(js, -1) {

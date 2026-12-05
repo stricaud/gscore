@@ -83,6 +83,14 @@ func (e *engraver) drawArpeggio(p *placed, a *model.Arpeggio) {
 	if a == nil {
 		return
 	}
+	// Only on something that has noteheads to roll. The mark can be left
+	// on a rest — asked for with the cursor on one, or read from a file —
+	// and a rest has no chord for the line to stand in front of: measured
+	// as though it had, the engraver fell over, and with it every drawing
+	// of the score from then on.
+	if p.note == nil && p.chord == nil {
+		return
+	}
 	// Left of the leftmost notehead, which for a chord with a note pushed
 	// across the stem is not the column — and left of the accidentals,
 	// which stand between the line and the noteheads. Drawn at the

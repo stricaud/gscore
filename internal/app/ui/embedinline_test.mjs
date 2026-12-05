@@ -18,8 +18,9 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
-const src = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const src = appSource();
 const embed = readFileSync(
   new URL("../../../web/site/embed.js", import.meta.url), "utf8");
 const docs = readFileSync(

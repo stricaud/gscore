@@ -31,9 +31,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
 const here = new URL("./", import.meta.url);
-const src = readFileSync(new URL("app.js", here), "utf8");
+const src = appSource();
 const lines = src.split("\n");
 
 // goSource is every handler the server has, read as one.

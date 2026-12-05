@@ -19,10 +19,11 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
 const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
 const css = readFileSync(new URL("./style.css", import.meta.url), "utf8");
-const js = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const js = appSource();
 
 // Every run of dialog buttons in the file, with the values in writing order.
 function buttonRuns() {

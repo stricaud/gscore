@@ -93,7 +93,7 @@ func TestTheExportDialogOffersTheCoverOnlyWhenThereIsOne(t *testing.T) {
 		t.Fatal("the dialog has no cover checkbox")
 	}
 
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	for _, want := range []string{
 		`$("#print-cover-row").hidden`, // shown or hidden by what the score has
 		`state.info?.cover`,            // and the answer comes from the score

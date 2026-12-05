@@ -13,8 +13,9 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
-const src = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const src = appSource();
 const fn = src.slice(src.indexOf("async function pasteClipboard("));
 const body = fn.slice(0, fn.indexOf("\n}\n"));
 

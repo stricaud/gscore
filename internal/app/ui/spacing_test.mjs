@@ -22,9 +22,10 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
 const here = (f) => readFileSync(new URL("./" + f, import.meta.url), "utf8");
-const src = here("app.js");
+const src = appSource();
 const html = here("index.html");
 const css = here("style.css");
 

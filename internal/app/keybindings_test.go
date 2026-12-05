@@ -28,7 +28,7 @@ import (
 // label.
 func bindings(t *testing.T) []map[string]string {
 	t.Helper()
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	start := strings.Index(js, "const KEY_BINDINGS = [")
 	if start < 0 {
 		t.Fatal("app.js has no KEY_BINDINGS table")
@@ -173,7 +173,7 @@ func TestEveryKeystrokeIsWrittenTheWayItIsRead(t *testing.T) {
 // A binding that dispatches a menu action has to name one that exists —
 // the same check the menu itself gets, from the other side.
 func TestEveryBindingsActionExists(t *testing.T) {
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	start := strings.Index(js, "const KEY_BINDINGS = [")
 	end := strings.Index(js[start:], "\n];")
 	body := js[start : start+end]
@@ -196,7 +196,7 @@ func TestEveryBindingsActionExists(t *testing.T) {
 // can open documents nothing.
 func TestTheShortcutsWindowIsReachable(t *testing.T) {
 	html := readUI(t, "index.html")
-	js := readUI(t, "app.js")
+	js := readEditor(t)
 	for _, want := range []string{
 		`data-action="shortcuts"`, `id="shortcuts"`,
 		`id="shortcuts-list"`, `id="shortcuts-reset"`,

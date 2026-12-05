@@ -24,6 +24,7 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
 const src = readFileSync(new URL("./palette.js", import.meta.url), "utf8");
 const grab = (name) => {
@@ -113,7 +114,7 @@ test("the drawing is hidden from anything that reads the page aloud", () => {
 
 // The pictures in the menus, written in from the table.
 test("every menu entry gets an icon box, and the right glyph in it", () => {
-  const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const app = appSource();
   const grabApp = (name) => {
     const m = app.match(new RegExp("^function " + name + "\\([\\s\\S]*?^}", "m"));
     if (!m) throw new Error("app.js has no " + name);
@@ -323,7 +324,7 @@ test("a mark on its own is one glyph", () => {
 // a music font for them and they are drawn instead — in the colour of the
 // words, because they write nothing on the music.
 test("an entry that is not music gets a drawing of its own", () => {
-  const app = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+  const app = appSource();
   const drawings = app.match(/^const MENU_DRAWINGS = \{[\s\S]*?^\};$/m);
   assert.ok(drawings, "app.js has no table of drawn icons");
   const remove = app.match(/^const REMOVE_MARK = .*?;$/m);

@@ -19,9 +19,10 @@
 import { readFileSync } from "node:fs";
 import { strict as assert } from "node:assert";
 import test from "node:test";
+import { appSource } from "./appsource.mjs";
 
 // The functions under test, taken out of the editor as they are written.
-const src = readFileSync(new URL("./app.js", import.meta.url), "utf8");
+const src = appSource();
 const grab = (name) => {
   const m = src.match(new RegExp("^function " + name + "\\([\\s\\S]*?^}", "m"));
   if (!m) throw new Error("app.js has no " + name);

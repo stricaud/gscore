@@ -458,3 +458,33 @@ func TestALongNameIsCutAndNotRefused(t *testing.T) {
 			"to %d", got, len(got), maxName-1)
 	}
 }
+
+// What a soundfont says about itself can be read off the front of it,
+// without the recordings: which is how a folder of them is looked through.
+func TestWhatASoundfontSaysAboutItselfIsReadWithoutTheRest(t *testing.T) {
+	f := &Font{
+		Name: "Ma flûte", By: "somebody", Comment: "Recorded with gscore: G4 A4 C5",
+		Samples:     []Sample{{Name: "A4", Rate: 44100, Data: make([]int16, 4000), Root: 69}},
+		Instruments: []Instrument{{Name: "flute", Regions: []Region{{Sample: 0}}}},
+		Presets:     []Preset{{Name: "flute", Zones: []PresetZone{{Instrument: 0}}}},
+	}
+	var buf bytes.Buffer
+	if err := Write(&buf, f); err != nil {
+		t.Fatal(err)
+	}
+	// Only the front of the file is handed over.
+	got, err := ReadInfo(bytes.NewReader(buf.Bytes()[:400]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Info{Name: "Ma flûte", By: "somebody",
+		Comment: "Recorded with gscore: G4 A4 C5", Software: "gscore"}
+	if got != want {
+		t.Errorf("it says %+v, want %+v", got, want)
+	}
+	for _, not := range [][]byte{nil, []byte("RIFF"), []byte("RIFFxxxxWAVEfmt etcetera and so on")} {
+		if _, err := ReadInfo(bytes.NewReader(not)); err == nil {
+			t.Errorf("%q was read as a soundfont", not)
+		}
+	}
+}

@@ -146,15 +146,7 @@ async function fetchInstruments(url, label) {
   // Kept before it is parsed: a soundfont the core refuses is still a
   // soundfont somebody waited to download, and the next attempt should not
   // have to wait again.
-  try {
-    if (window.caches) {
-      const cache = await caches.open(instrumentStore);
-      await cache.put(url, new Response(bytes.slice(0), {
-        headers: { "Content-Type": "application/octet-stream" },
-      }));
-    }
-    localStorage.setItem(instrumentKey, url);
-  } catch (_) {
+  if (!(await keepInstruments(url, bytes))) {
     // A browser with no room, or in private mode: it still plays, it just
     // downloads again next time.
     status("Downloaded, but there was no room to keep it for next time");
@@ -165,6 +157,24 @@ async function fetchInstruments(url, label) {
   pageFont.url = url;
   status("Playing through " + pageFont.name);
   return true;
+}
+
+// keepInstruments puts a soundfont in the page's own store under an address,
+// to be found there on the next visit. False where the browser would not
+// keep it.
+async function keepInstruments(url, bytes) {
+  try {
+    if (window.caches) {
+      const cache = await caches.open(instrumentStore);
+      await cache.put(url, new Response(bytes.slice(0), {
+        headers: { "Content-Type": "application/octet-stream" },
+      }));
+    }
+    localStorage.setItem(instrumentKey, url);
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 // forgetInstruments throws away what the page kept, for somebody who wants

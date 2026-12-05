@@ -259,7 +259,7 @@ async function playbackSound() {
     value: f.path,
     label: f.name + (f.path === current.playbackFont ? " — playing now" : ""),
   }));
-  // The three that are things to do rather than soundfonts to play
+  // The ones that are things to do rather than soundfonts to play
   // through. Picked, they open what they are: the question has been
   // answered by the picking and there is nothing for OK to add.
   options.push({ value: "get", label: "Download another…", now: true });
@@ -270,6 +270,9 @@ async function playbackSound() {
       : "Choose a .sf2 on this computer…",
     now: true,
   });
+  // And the one that is neither: an instrument of one's own, played into
+  // the microphone a note at a time and made into a soundfont here.
+  options.push({ value: "make", label: "Record your own instrument…", now: true });
   if (state.info?.inBrowser && pageFont.url) {
     options.push({
       value: "forget", label: "Forget the kept instruments", now: true,
@@ -301,6 +304,10 @@ async function playbackSound() {
   }
   if (choice === "forget") {
     await forgetInstruments();
+    return;
+  }
+  if (choice === "make") {
+    await makeSoundfontDialog();
     return;
   }
   await saveSetting("playbackFont", choice);

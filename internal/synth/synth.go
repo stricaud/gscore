@@ -87,6 +87,78 @@ func LoadFontFrom(r io.Reader, where string) (*Font, error) {
 	return &Font{Path: where, Name: name, sf: sf}, nil
 }
 
+// Recording is one of the recordings a font is made of, as it was put in.
+type Recording struct {
+	Name string
+	// Rate is the samples per second it was recorded at, Root the key it
+	// sounds at and Cents how far off that key it is.
+	Rate, Root, Cents int
+	Data              []int16
+	// LoopStart and LoopEnd are the stretch a held key repeats, in frames
+	// of Data. Both zero where it does not loop.
+	LoopStart, LoopEnd int
+}
+
+// FontInstrument is one of the instruments in a font: what selects it and
+// the recordings it is made of.
+type FontInstrument struct {
+	Name          string
+	Bank, Program int
+	Recordings    []Recording
+}
+
+// Instruments takes the font apart again: its instruments in the order the
+// file has them, each with the recordings it plays.
+//
+// For a soundfont somebody recorded themselves, a note at a time, and now
+// wants to hear a note of, play one again, or put beside another: the notes
+// are in the file and nowhere else.
+func (f *Font) Instruments() []FontInstrument {
+	var out []FontInstrument
+	for _, p := range f.sf.Presets {
+		in := FontInstrument{
+			Name: p.Name, Bank: int(p.BankNumber), Program: int(p.PatchNumber),
+		}
+		seen := map[*meltysynth.SampleHeader]bool{}
+		for _, pr := range p.Regions {
+			if pr == nil || pr.Instrument == nil {
+				continue
+			}
+			for _, ir := range pr.Instrument.Regions {
+				if ir == nil || ir.Sample == nil || seen[ir.Sample] {
+					continue
+				}
+				seen[ir.Sample] = true
+				if rec, ok := f.recording(ir.Sample); ok {
+					in.Recordings = append(in.Recordings, rec)
+				}
+			}
+		}
+		out = append(out, in)
+	}
+	return out
+}
+
+// recording is one sample of the font as it was put in.
+func (f *Font) recording(h *meltysynth.SampleHeader) (Recording, bool) {
+	start, end := int(h.Start), int(h.End)
+	if start < 0 || end <= start || end > len(f.sf.WaveData) {
+		return Recording{}, false
+	}
+	rec := Recording{
+		Name: h.Name, Rate: int(h.SampleRate),
+		Root: int(h.OriginalPitch), Cents: int(h.PitchCorrection),
+		Data: append([]int16(nil), f.sf.WaveData[start:end]...),
+	}
+	// A recording that does not loop says it loops the whole of itself,
+	// which is how one is written: see package sf2.
+	ls, le := int(h.StartLoop)-start, int(h.EndLoop)-start
+	if ls >= 0 && le > ls && le <= end-start && !(ls == 0 && le == end-start) {
+		rec.LoopStart, rec.LoopEnd = ls, le
+	}
+	return rec, true
+}
+
 // Presets lists what the font can play, in bank and program order.
 func (f *Font) Presets() []Preset {
 	out := make([]Preset, 0, len(f.sf.Presets))

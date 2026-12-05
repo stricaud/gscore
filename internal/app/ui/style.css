@@ -2787,6 +2787,89 @@ dialog.wide { max-width: 640px; }
 .findcmd-where { color: var(--muted); font-size: calc(11px * var(--ui-scale)); }
 #findcmd-none { margin: 10px 0 0; }
 
+/* ---- recording an instrument ---- */
+
+/* Wider than a question is: a row here is a staff, a sentence and three
+   buttons, and at the width of a question the sentence had a word a line. */
+#makefont { width: min(620px, 94vw); max-width: none; }
+/* The instruments already recorded: what each is called, and its notes. */
+#makefont-have { margin: 4px 0 12px; }
+#makefont-have p { margin: 0 0 4px; }
+#makefont-have-list {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  max-height: 22vh;
+  overflow-y: auto;
+}
+/* The tick that puts it in a soundfont of several, then the instrument. */
+#makefont-have-list li { display: flex; align-items: center; gap: 6px; }
+#makefont-is { flex: 1; text-align: left; }
+.makefont-inst {
+  display: grid;
+  grid-template-columns: minmax(6em, auto) 1fr;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.makefont-inst:hover, .makefont-inst.on { background: var(--accent-soft); }
+.makefont-inst span { color: var(--muted); font-size: calc(12px * var(--ui-scale)); }
+.makefont-does { display: flex; gap: 6px; }
+.makefont-does button { padding: 4px 9px; white-space: nowrap; }
+.makefont-name { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+.makefont-name input {
+  flex: 1;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: #111;
+}
+.makefont-record { display: flex; align-items: center; gap: 12px; }
+#makefont-rec.on { background: #b3261e; border-color: #b3261e; color: #fff; }
+/* How loud the take has been so far: something to watch while playing, and
+   red where it has reached the top and is already clipped. */
+.makefont-level {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.makefont-level i { display: block; height: 100%; width: 0; background: var(--accent); }
+.makefont-level i.over { background: #b3261e; }
+#makefont-said { min-height: 1.4em; margin: 8px 0 0; }
+#makefont-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+/* The note as it is written, what it is called and what the recording of
+   it is like, and the way to be rid of it. */
+#makefont-list li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 2px;
+  border-top: 1px solid var(--line);
+}
+.makefont-staff { display: flex; }
+#makefont-list li div b { display: block; }
+#makefont-list li div span { color: var(--muted); font-size: calc(12px * var(--ui-scale)); }
+#makefont-list li div span.warn { color: #b3261e; }
+
 /* The profile, in a line over the measurements it sets. */
 #engraving-profile {
   display: flex;

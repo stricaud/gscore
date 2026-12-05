@@ -5097,6 +5097,138 @@ paths:
                   font: { type: string }
         "400": { $ref: "#/components/responses/Error" }
 
+  /api/soundfont/make:
+    post:
+      tags: [play]
+      summary: Make an instrument of recorded notes and keep it in a soundfont
+      description: >
+        The body is one recording after another, each a sample rate and a
+        count of frames as two little-endian 32-bit numbers followed by that
+        many 16-bit mono samples. Each is read as /api/take reads it, and
+        every key of the keyboard is played from the note nearest it. A
+        recording with no note in it is left out and counted. The instrument
+        goes in a soundfont of its own, named after it and never written
+        over one of that name unasked; or, with into, back into the
+        soundfont it was opened from, beside whatever else that holds.
+      parameters:
+        - { name: name, in: query, description: What the instrument is called., schema: { type: string } }
+        - { name: sound, in: query, description: "Which instrument it is, as an id from /api/instruments. Left out, it is worked out from the name where the name says.", schema: { type: string } }
+        - { name: as, in: query, description: "\"file\" answers with the .sf2 itself and keeps nothing.", schema: { type: string, enum: [file] } }
+        - name: exists
+          in: query
+          description: >
+            What to do where a soundfont of this name is already there.
+            "number", the default, keeps both and numbers the new one;
+            "ask" makes nothing and answers 409 with what is there;
+            "replace" writes over it.
+          schema: { type: string, enum: [number, ask, replace] }
+        - { name: into, in: query, description: "A soundfont recorded here to keep it in: the instrument of this name there is replaced, or this one added, and the rest left as they are.", schema: { type: string } }
+        - { name: from, in: query, description: A soundfont recorded here whose notes are carried over., schema: { type: string } }
+        - { name: instrument, in: query, description: "Which instrument of it, by name, where it holds several.", schema: { type: string } }
+        - { name: keep, in: query, description: "Which of its notes, as MIDI keys with commas between. A note in the body takes the place of one kept.", schema: { type: string } }
+      requestBody:
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The soundfont as it was kept, and the notes of the instrument.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  font: { type: object }
+                  notes: { type: array, items: { type: object } }
+                  sound: { type: string }
+                  leftOut: { type: integer }
+                  dir: { type: string }
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/SoundfontThere" }
+
+  /api/soundfont/combine:
+    post:
+      tags: [play]
+      summary: Put instruments already recorded into one soundfont
+      description: >
+        Each goes in as it is in the soundfont it comes from, which is left
+        as it was. A staff is played by the instrument in the new one that
+        it is scored for; one that does not say which instrument it is, or
+        is the second of a kind, is named in unfound.
+      parameters:
+        - { name: name, in: query, description: What the soundfont is called., schema: { type: string } }
+        - { name: exists, in: query, description: "As for /api/soundfont/make.", schema: { type: string, enum: [number, ask, replace] } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                instruments:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      font: { type: string, description: The soundfont it is in. }
+                      name: { type: string, description: "Its name there. Left out, the first." }
+      responses:
+        "200":
+          description: The soundfont as it was kept.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  font: { type: object }
+                  instruments: { type: integer }
+                  unfound: { type: array, items: { type: string } }
+                  dir: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/SoundfontThere" }
+
+  /api/soundfont/made:
+    get:
+      tags: [play]
+      summary: The instruments already recorded, each with the notes it holds
+      description: >
+        Every instrument of every soundfont recorded here. With font, one of
+        them: its notes as /api/take describes a note. With font and key,
+        the sound of that note, 16-bit mono little-endian at the rate the
+        X-Gscore-Rate header gives.
+      parameters:
+        - { name: font, in: query, description: The path of a soundfont recorded here., schema: { type: string } }
+        - { name: instrument, in: query, description: "Which instrument of it, by name. Left out, the first.", schema: { type: string } }
+        - { name: key, in: query, description: A MIDI key, to be sent that note's recording., schema: { type: integer } }
+      responses:
+        "200":
+          description: The instruments, or the one asked about, or the sound of a note.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dir: { type: string }
+                  recorded:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        font: { type: string }
+                        in: { type: string }
+                        alone: { type: boolean }
+                        name: { type: string }
+                        sound: { type: string }
+                        is: { type: string }
+                        notes: { type: array, items: { type: string } }
+
   /api/soundfont/presets:
     get:
       tags: [play]
@@ -5340,6 +5472,18 @@ components:
       schema: { type: integer }
 
   responses:
+    SoundfontThere:
+      description: A soundfont of this name is already there, and exists=ask was given. Nothing was made.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              exists: { type: boolean }
+              name: { type: string }
+              path: { type: string }
+              recorded: { type: boolean, description: Whether it was recorded with gscore. }
+              holds: { type: array, items: { type: string }, description: "Its instruments and their notes, in words." }
     Status:
       description: Done.
       content:

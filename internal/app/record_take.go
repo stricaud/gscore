@@ -102,9 +102,14 @@ func (a *App) handleTake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	writeJSON(w, infoOfTake(take))
+}
+
+// infoOfTake is what there is to say about a take that has been read.
+func infoOfTake(take takes.Take) takeInfo {
 	out := takeInfo{
 		Hz: take.Hz, Key: take.Key, Cents: take.Cents,
-		Frames: len(take.Data), Seconds: float64(len(take.Data)) / float64(rate),
+		Frames:    len(take.Data),
 		LoopStart: take.LoopStart, LoopEnd: take.LoopEnd,
 		Peak: take.Peak,
 		// A take under a twentieth of full scale is mostly room, and one
@@ -113,10 +118,13 @@ func (a *App) handleTake(w http.ResponseWriter, r *http.Request) {
 		Quiet: take.Peak < 0.05,
 		Loud:  take.Peak > 0.98,
 	}
+	if take.Rate > 0 {
+		out.Seconds = float64(len(take.Data)) / float64(take.Rate)
+	}
 	if take.Hz > 0 {
 		out.Name = keyName(take.Key)
 	}
-	writeJSON(w, out)
+	return out
 }
 
 // keyName is what a MIDI key is called: 69 is A4.

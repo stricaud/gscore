@@ -1919,6 +1919,42 @@
   </div>
 </dialog>
 
+<!-- Recording an instrument of one's own into a soundfont, a note at a
+     time. Reached from Playback sound…; see makeSoundfontDialog. -->
+<dialog id="makefont">
+  <h2>Record your own instrument</h2>
+  <p class="small">Play one long, steady note at a time into the microphone,
+     and gscore hears which note it is. A note every three or four steps
+     across the instrument is enough: the notes between are played from the
+     nearest recording.</p>
+  <label class="makefont-name"><span>Called</span>
+    <input type="text" id="makefont-name" autocomplete="off" spellcheck="false"></label>
+  <!-- Which instrument it is a recording of. A soundfont of several goes
+       by this: a staff scored for a flute is played by the flute in it. -->
+  <div class="makefont-name"><span>Which instrument it is</span>
+    <button type="button" id="makefont-is"></button></div>
+  <!-- The instruments recorded before, each with its notes. One pressed is
+       opened: its notes go in the list below, to be heard, played again,
+       taken away or added to. -->
+  <div id="makefont-have" hidden>
+    <p class="small">Already recorded. Choose one to hear its notes, record
+       some of them again, or add to it; tick several to put them in one
+       soundfont:</p>
+    <ul id="makefont-have-list"></ul>
+    <button type="button" id="makefont-combine" disabled>Combine the ticked ones into one soundfont…</button>
+  </div>
+  <div class="makefont-record">
+    <button type="button" id="makefont-rec">Record a note</button>
+    <span class="makefont-level" aria-hidden="true"><i id="makefont-level"></i></span>
+  </div>
+  <p class="small" id="makefont-said" aria-live="polite"></p>
+  <ol id="makefont-list"></ol>
+  <div class="ask-buttons">
+    <button type="button" id="makefont-make" class="primary" disabled>Create the soundfont</button>
+    <button type="button" id="makefont-cancel">Cancel</button>
+  </div>
+</dialog>
+
 <dialog id="engraving" class="wide">
   <h2>Engraving</h2>
   <p class="small" id="engraving-whose">What this score is engraved by, in

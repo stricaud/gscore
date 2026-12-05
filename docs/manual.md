@@ -506,6 +506,37 @@ first time with nothing to fetch; **Playback sound…** chooses another and
 remembers it. Without a soundfont — in a browser, say — Gscore builds the
 sound out of oscillators instead.
 
+The same window makes one of your own instrument: **Record your own
+instrument…** opens the microphone and takes it a note at a time. Play one
+long, steady note, press **Stop**, and the note is drawn on a staff — in the
+bass clef for an instrument that sits below middle C — with how long the
+recording is and whether a held key can hold it. Each note has **Listen**,
+**Record again** and **Remove**; played again, a note replaces the first go at
+it, and **Record again** changes nothing if a different note is heard. A note
+every three or four steps across the range is enough, since every key is
+played from the recording nearest it. **Create the soundfont** writes it as an
+`.sf2` in the `soundfonts` folder beside your scores, and the editor plays
+through it from then on.
+
+The instruments recorded before are listed at the top of that window with
+their notes. Choose one to open it: its notes can be heard, played again,
+taken away or added to, and **Save the changes** writes it back with the notes
+you did not touch exactly as they were. A new instrument given the name of one
+that is already there is never written over it unasked: the window says what
+the other holds and offers to keep both, numbering the new one, or to replace
+it.
+
+Several instruments can go in one soundfont. Tick them in that list and press
+**Combine the ticked ones into one soundfont…**: each goes in as it is, the
+soundfonts they came from stay where they were, and a name that is taken is
+asked about in the same way. Played through it, a staff is played by the
+instrument in it that the staff is scored for — a flute staff by your flute, a
+trumpet staff by your trumpet — which is what **Which instrument it is** is
+for; left unsaid it is worked out from the name where the name says. An
+instrument inside a combined soundfont is listed with the soundfont it is in,
+and opens, plays and saves back there like any other, leaving the rest of that
+soundfont alone.
+
 **Metronome click** puts a click on every beat at the score's own speed. It
 counts the beat the way a musician does: 6/8 clicks twice in a bar, not six
 times, and a one-beat pickup gets one click rather than four. It is off until

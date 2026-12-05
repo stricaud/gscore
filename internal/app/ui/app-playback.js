@@ -585,6 +585,9 @@ function click(when, strong, dest) {
 function soundAsWritten(wrote) {
   if (!wrote || !state.entrySound) return;
   if (state.playing) return; // the score is already making a noise
+  // Nor while the microphone is listening, which would hear the note and
+  // write it again.
+  if (typeof voiceIn !== "undefined" && voiceIn.on) return;
   const drum = Number(wrote.drum) || 0;
   const midi = Number(wrote.midi);
   if (!drum && !Number.isFinite(midi)) return;

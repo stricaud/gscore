@@ -297,6 +297,208 @@ function midiTick() {
   if (el) el.textContent = midiIn.portId ? "\u2713" : "";
 }
 
+/* ---------- singing or whistling the music in ---------- */
+
+/*
+ * The microphone as a keyboard.
+ *
+ * Step time, as a MIDI keyboard is: a note sung, whistled or played writes
+ * one note of whatever length the toolbar is holding, and the cursor moves
+ * on. The rhythm is the toolbar's; what the voice gives is the pitch, which
+ * is the part that is slow to click in and quick to sing.
+ *
+ * Twenty-five times a second the last moment of sound goes to the core and
+ * comes back as a note or as nothing (see /api/pitch, and recording.Now).
+ * A note is written once it has been held steady for long enough to be
+ * meant — a tenth of a second and a bit — and not again until the voice
+ * either stops or moves to another note. So a scale sung legato is a
+ * scale, a note sung twice with a breath between is two notes, and one
+ * long note is one note however long it is held.
+ */
+
+const voiceIn = {
+  // on says it is listening; timer is the clock it listens by.
+  on: false,
+  timer: 0,
+  analyser: null,
+  sink: null,
+  // shift is how many octaves to move what is heard before it is written:
+  // a whistle sounds an octave or two above the part it is whistling, and a
+  // man singing a treble part sings it an octave down.
+  shift: 0,
+  // What has been heard lately: see voiceStep.
+  heard: { key: null, run: 0, written: null },
+  // asking says a frame is with the core, so a slow answer is not queued
+  // behind by the next one.
+  asking: false,
+};
+
+// How many readings in a row a note has to be held to be written, at one
+// reading every forty milliseconds: a tenth of a second and a bit, which is
+// longer than a scoop into a note and shorter than any note anybody means.
+const voiceSteady = 3;
+// How loud a moment has to be to be listened to at all, as the root mean
+// square of the samples: under it is the room.
+const voiceQuiet = 0.01;
+// How often to listen, in milliseconds.
+const voiceEvery = 40;
+
+// voiceStep is what one reading does: the key the voice is holding, or null
+// for no note, taken against what was heard before it. It answers the key
+// to write, or null for nothing to write yet.
+//
+// A key is written when it has been held for voiceSteady readings and is
+// not the one written last — unless the voice stopped between the two,
+// which is a note sung again. A key held after it is written writes
+// nothing more.
+function voiceStep(heard, key) {
+  if (key === null || key === undefined) {
+    // Silence, a breath, a consonant: whatever is next is a new note,
+    // even if it is the same one again.
+    heard.key = null;
+    heard.run = 0;
+    heard.written = null;
+    return null;
+  }
+  if (key !== heard.key) {
+    heard.key = key;
+    heard.run = 1;
+  } else {
+    heard.run++;
+  }
+  if (heard.run === voiceSteady && key !== heard.written) {
+    heard.written = key;
+    return key;
+  }
+  return null;
+}
+
+// voiceLevel is how loud a frame is, from 0 to 1.
+function voiceLevel(frame) {
+  let sum = 0;
+  for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
+  return Math.sqrt(sum / Math.max(1, frame.length));
+}
+
+// voiceName is a MIDI key as a musician says it: 69 is A4.
+function voiceName(key) {
+  const names = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+  return names[((key % 12) + 12) % 12] + (Math.floor(key / 12) - 1);
+}
+
+// startVoice opens the microphone and starts listening.
+async function startVoice() {
+  if (voiceIn.on) return;
+  try {
+    await askForMicrophone();
+  } catch (e) {
+    status(t("The microphone could not be opened:") + " " + String(e.message || e));
+    return;
+  }
+  // Long enough for two periods of the lowest note listened for: see
+  // recording.Lowest.
+  const analyser = audio.createAnalyser();
+  analyser.fftSize = 4096;
+  mic.source.connect(analyser);
+  // Into a gain of nothing, so that the analyser runs, and the microphone
+  // is not put through the speakers, which is a howl.
+  const sink = audio.createGain();
+  sink.gain.value = 0;
+  analyser.connect(sink);
+  sink.connect(audio.destination);
+  Object.assign(voiceIn, {
+    on: true, analyser, sink, asking: false,
+    heard: { key: null, run: 0, written: null },
+  });
+  voiceIn.timer = setInterval(() => void listenOnce(), voiceEvery);
+  $("#voicebar").hidden = false;
+  $("#voice-shift").value = String(voiceIn.shift);
+  $("#voice-heard").textContent = "—";
+  voiceTick();
+  status(state.selection
+    ? t("Listening — sing, whistle or play a note and it is written where the cursor is")
+    : t("Listening — click where the music should go, then sing, whistle or play"));
+}
+
+// stopVoice stops listening and lets the microphone go.
+function stopVoice() {
+  if (!voiceIn.on) return;
+  clearInterval(voiceIn.timer);
+  try {
+    mic?.source.disconnect(voiceIn.analyser);
+    voiceIn.analyser.disconnect();
+    voiceIn.sink.disconnect();
+  } catch (_) {
+    /* already gone */
+  }
+  Object.assign(voiceIn, { on: false, timer: 0, analyser: null, sink: null });
+  closeMicrophone();
+  $("#voicebar").hidden = true;
+  voiceTick();
+  status(t("Not listening"));
+}
+
+// listenOnce reads the last moment of sound and acts on it.
+async function listenOnce() {
+  if (!voiceIn.on || voiceIn.asking) return;
+  const frame = new Float32Array(voiceIn.analyser.fftSize);
+  voiceIn.analyser.getFloatTimeDomainData(frame);
+  const level = voiceLevel(frame);
+  const meter = $("#voice-level");
+  if (meter) meter.style.width = Math.min(100, Math.round(level * 400)) + "%";
+
+  let key = null;
+  if (level >= voiceQuiet) {
+    const samples = new Int16Array(frame.length);
+    for (let i = 0; i < frame.length; i++) {
+      const v = Math.max(-1, Math.min(1, frame[i]));
+      samples[i] = v < 0 ? v * 32768 : v * 32767;
+    }
+    voiceIn.asking = true;
+    try {
+      const res = await fetch("/api/pitch?rate=" + Math.round(audio.sampleRate), {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: samples.buffer,
+      });
+      const d = res.ok ? await res.json() : null;
+      if (d && d.hz > 0) key = d.key;
+    } catch (_) {
+      /* a reading missed is a reading missed */
+    }
+    voiceIn.asking = false;
+    if (!voiceIn.on) return;
+  }
+  const written = key === null ? null : key + 12 * voiceIn.shift;
+  $("#voice-heard").textContent = written === null ? "—" : voiceName(written);
+  const write = voiceStep(voiceIn.heard, written);
+  if (write === null || write < 0 || write > 127) return;
+  if (!state.selection) {
+    status(t("Click where the music should go first"));
+    return;
+  }
+  // Through the same door as a key on a MIDI keyboard, and never as part
+  // of a chord: one voice sings one note at a time.
+  playedNote(write, false);
+}
+
+// voiceTick is the mark beside the menu entry.
+function voiceTick() {
+  const el = $("#voice-tick");
+  if (el) el.textContent = voiceIn.on ? "✓" : "";
+}
+
+// setupVoice wires the bar's own controls.
+function setupVoice() {
+  $("#voice-shift")?.addEventListener("change", (e) => {
+    voiceIn.shift = Number(e.target.value) || 0;
+    remember("voiceShift", String(voiceIn.shift));
+  });
+  $("#voice-stop")?.addEventListener("click", () => stopVoice());
+  const kept = Number(remembered("voiceShift"));
+  if (Number.isFinite(kept) && kept >= -3 && kept <= 3) voiceIn.shift = kept;
+}
+
 /* ---------- the typing keyboard as a piano ---------- */
 
 /*

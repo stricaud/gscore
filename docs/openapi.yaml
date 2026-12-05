@@ -5023,6 +5023,36 @@ paths:
                   cancelled: { type: boolean }
                   unavailable: { type: boolean }
 
+  /api/pitch:
+    post:
+      tags: [play]
+      summary: The pitch of a moment of sound, for singing or whistling notes in
+      description: >
+        The body is a few hundredths of a second of 16-bit mono
+        little-endian samples, at the rate the query gives; at least twice
+        the period of the lowest note heard, about 55 Hz. The answer is the
+        note heard, or hz 0 where there is no pitch: a silence, a breath, a
+        consonant.
+      parameters:
+        - { name: rate, in: query, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: The pitch heard.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  hz: { type: number }
+                  key: { type: integer, description: The nearest MIDI key. }
+                  cents: { type: integer, description: How far off that key, -50 to 50. }
+                  name: { type: string, description: "The key's name: A4." }
+        "400": { $ref: "#/components/responses/Error" }
+
   /api/take:
     post:
       tags: [play]

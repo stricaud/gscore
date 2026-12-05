@@ -310,6 +310,37 @@ func Pitch(data []int16, rate int) (float64, bool) {
 	return hz, true
 }
 
+// Lowest is the lowest pitch Now listens for, in hertz: a little under the
+// bottom of a bass voice. What sets it is cost, not taste — the window has
+// to hold two periods of the lowest note, and every one of them is work.
+const Lowest = 55.0
+
+// Now is the pitch of a moment of sound: what somebody is singing,
+// whistling or playing as it is heard, read from a frame a few hundredths
+// of a second long.
+//
+// Pitch reads a whole take and takes the middle answer of several windows;
+// this reads one, because it is asked twenty-five times a second while
+// somebody plays and an answer a quarter of a second late is a note written
+// late. It is the same reading — YIN, which does not mistake a note for the
+// octave below — over the shortest window that holds the lowest note twice.
+//
+// False where there is no pitch to find: a breath, a consonant, the room.
+func Now(data []int16, rate int) (float64, bool) {
+	if rate <= 0 {
+		return 0, false
+	}
+	maxTau := int(float64(rate) / Lowest)
+	if maxTau < 16 || len(data) < maxTau*2 {
+		return 0, false
+	}
+	hz, ok := yin(data[len(data)-maxTau*2:], rate, maxTau)
+	if !ok || hz < 20 || hz > 5000 {
+		return 0, false
+	}
+	return hz, true
+}
+
 // yin reads one window. maxTau is how long a period it will consider,
 // which sets the lowest note it can hear.
 func yin(x []int16, rate, maxTau int) (float64, bool) {

@@ -2464,6 +2464,31 @@ dialog.wide { max-width: 640px; }
 }
 #typebar[hidden] { display: none; }
 
+/* Listening to the microphone: see startVoice. */
+#voicebar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 6px 12px 7px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: calc(12px * var(--ui-scale));
+}
+#voicebar[hidden] { display: none; }
+.voice-what { color: var(--muted); }
+.voice-level {
+  width: 90px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.voice-level i { display: block; height: 100%; width: 0; background: var(--accent); }
+#voice-heard { min-width: 3.2em; font-size: calc(15px * var(--ui-scale)); }
+.voice-shift { display: flex; align-items: center; gap: 6px; }
+.voice-hint { color: var(--muted); flex: 1; }
+
 /* Which staff and bar it is writing into: the connection to the cursor,
    said in words now that it is not standing next to it. */
 #type-where {

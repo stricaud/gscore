@@ -262,6 +262,9 @@ const MENU_DRAWINGS = {
    * Drawn rather than set from the font, because the font has no piano
    * keyboard in it — SMuFL's "keyboard" glyphs are the pedalling and
    * fingering marks written over one, not the thing itself. */
+  // A microphone.
+  "voice-input": '<rect x="9" y="3" width="6" height="11" rx="3"/>' +
+    '<path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/>',
   "midi-input": '<rect x="2.5" y="7" width="19" height="10" rx="1.5"/>' +
     '<path d="M8.8 7V13"/><path d="M15.2 7V13"/>' +
     '<rect x="6.6" y="7" width="2.2" height="6"/>' +

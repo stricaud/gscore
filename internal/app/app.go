@@ -609,6 +609,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/soundfont/progress", a.handleSoundfontProgress)
 	mux.HandleFunc("/api/soundfont/pick", a.handleSoundfontPick)
 	mux.HandleFunc("/api/take", a.handleTake)
+	mux.HandleFunc("/api/pitch", a.handlePitch)
 	mux.HandleFunc("/api/soundfont/make", a.handleSoundfontMake)
 	mux.HandleFunc("/api/soundfont/made", a.handleSoundfontMade)
 	mux.HandleFunc("/api/soundfont/combine", a.handleSoundfontCombine)

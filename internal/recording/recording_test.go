@@ -428,3 +428,50 @@ func TestATakeThatSwellsStillLoops(t *testing.T) {
 		t.Error("a note that swells was given no loop")
 	}
 }
+
+// A moment of sound is read as the note it is, low and high, and quickly
+// enough to be asked of every twentieth of a second while somebody plays.
+func TestAMomentOfSoundIsReadAsItsNote(t *testing.T) {
+	const rate = 48000
+	frame := func(hz float64, n int) []int16 {
+		out := make([]int16, n)
+		for i := range out {
+			ph := 2 * math.Pi * hz * float64(i) / rate
+			// With a strong second harmonic, which is what fools plain
+			// autocorrelation into the octave below.
+			out[i] = int16(9000*math.Sin(ph) + 7000*math.Sin(2*ph))
+		}
+		return out
+	}
+	lowest := Lowest
+	n := 2 * int(float64(rate)/lowest)
+	for _, c := range []struct {
+		hz  float64
+		key int
+	}{{65.41, 36}, {110, 45}, {440, 69}, {1046.5, 84}, {2093, 96}} {
+		hz, ok := Now(frame(c.hz, n), rate)
+		if !ok {
+			t.Errorf("%.1f Hz was not heard", c.hz)
+			continue
+		}
+		if key, _ := Key(hz); key != c.key {
+			t.Errorf("%.1f Hz was heard as key %d, want %d", c.hz, key, c.key)
+		}
+	}
+	// Silence, noise, and a frame too short to hold the lowest note twice.
+	if _, ok := Now(make([]int16, n), rate); ok {
+		t.Error("silence has a pitch")
+	}
+	noise := make([]int16, n)
+	seed := uint32(7)
+	for i := range noise {
+		seed = seed*1664525 + 1013904223
+		noise[i] = int16(seed >> 17)
+	}
+	if hz, ok := Now(noise, rate); ok {
+		t.Errorf("noise was heard as %.1f Hz", hz)
+	}
+	if _, ok := Now(frame(440, n/2), rate); ok {
+		t.Error("a frame too short was read")
+	}
+}

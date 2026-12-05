@@ -745,6 +745,9 @@
            note where the cursor is, which is how most people put music
            into a notation program. -->
       <button data-action="midi-input"><span>MIDI keyboard…</span><kbd id="midi-tick"></kbd></button>
+      <!-- The microphone instead: a note sung, whistled or played is
+           written the way a MIDI key is. See startVoice. -->
+      <button data-action="voice-input"><span>Sing or whistle notes in</span><kbd id="voice-tick"></kbd></button>
       <hr>
       <button data-action="play"><span>Play / Pause</span><kbd>⇧Space</kbd></button>
       <button data-action="play-from-start"><span>Play from the beginning</span><kbd>⌃⇧Space</kbd></button>
@@ -998,6 +1001,24 @@
   <input type="text" id="type-line" autocomplete="off" spellcheck="false"
          aria-label="Type music here" placeholder="8abcdef">
   <span id="type-hint"></span>
+</div>
+
+<!-- Listening: what the microphone hears, as it hears it, and where it
+     will be written. Docked under the music as the typing line is, so the
+     cursor can still be moved and the length chosen while it listens. -->
+<div id="voicebar" hidden>
+  <span class="voice-what">Listening</span>
+  <span class="voice-level" aria-hidden="true"><i id="voice-level"></i></span>
+  <b id="voice-heard" aria-live="polite">—</b>
+  <label class="voice-shift"><span>Write it</span>
+    <select id="voice-shift">
+      <option value="0">as heard</option>
+      <option value="-1">an octave lower</option>
+      <option value="-2">two octaves lower</option>
+      <option value="1">an octave higher</option>
+    </select></label>
+  <span class="voice-hint">The length is the toolbar's.</span>
+  <button type="button" id="voice-stop">Stop listening</button>
 </div>
 
 <div id="statusbar">

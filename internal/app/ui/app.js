@@ -1876,6 +1876,7 @@ async function action(name) {
     case "staff-down": await moveStaff(1); break;
     case "page-setup": await pageSetupDialog(); break;
     case "midi-input": await midiDialog(); midiTick(); break;
+    case "voice-input": if (voiceIn.on) stopVoice(); else await startVoice(); break;
     case "tab": await tabDialog(); break;
     case "chord-builder": await chordBuilderDialog(); break;
     case "tab-transposition": await tabMoveDialog(); break;

@@ -126,6 +126,7 @@ async function main() {
   setupConsole();
   setupChat();
   setupScriptResult();
+  setupVoice();
   setupPartDialog();
   setupScoreSetupDialog();
   setupPanning();

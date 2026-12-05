@@ -759,7 +759,8 @@ async function makeSoundfontDialog() {
     rec = null;
   }
   stopTakePlaying();
-  closeMicrophone();
+  // Unless the notes are being sung in as well, which is listening to it.
+  if (!voiceIn.on) closeMicrophone();
   if (!made) return;
 
   if (inPage) {

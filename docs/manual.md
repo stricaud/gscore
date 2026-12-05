@@ -545,6 +545,16 @@ you ask for it and then remembered between sessions.
 **MIDI keyboard…** plays music *in*: a key pressed writes a note at the
 cursor.
 
+**Sing or whistle notes in** does the same with the microphone. Sing,
+whistle or play one note at a time: once it has been held steady for a
+moment it is written at the cursor, with the length the toolbar is holding,
+and the cursor moves on. Moving to another note writes that one; to write
+the same note twice, stop for a breath between them. A bar along the bottom
+shows what is being heard. Its **Write it** setting moves everything an
+octave or two down, which is where a whistle belongs. Notes are not played
+back as they are written while it listens, because the microphone would
+hear them.
+
 ## How the page is laid out
 
 <span class="menu-path">File → Page setup…</span> sets the paper, and it is

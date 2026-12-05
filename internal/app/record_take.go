@@ -140,3 +140,43 @@ func keyName(key int) string {
 	}
 	return fmt.Sprintf("%s%d", names[key%12], key/12-1)
 }
+
+// handlePitch says what pitch a moment of sound is: a few hundredths of a
+// second from the microphone, while somebody sings or whistles a note in.
+//
+// The body is the samples — 16-bit, little-endian, mono — and the rate is in
+// the query, as for a take. The answer is the note heard, or no note: a
+// silence, a breath and a consonant are all "nothing yet" to the page, which
+// is what decides when a note has been held long enough to write.
+func (a *App) handlePitch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	rate, err := strconv.Atoi(r.URL.Query().Get("rate"))
+	if err != nil || rate < 8000 || rate > 192000 {
+		http.Error(w, "a frame of sound has to say what rate it was "+
+			"recorded at, between 8000 and 192000", http.StatusBadRequest)
+		return
+	}
+	// A frame is a twentieth of a second; a second of it is plenty.
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "the sound could not be read: "+err.Error(),
+			http.StatusBadRequest)
+		return
+	}
+	data := make([]int16, len(raw)/2)
+	for i := range data {
+		data[i] = int16(binary.LittleEndian.Uint16(raw[2*i:]))
+	}
+	hz, ok := takes.Now(data, rate)
+	if !ok {
+		writeJSON(w, map[string]any{"hz": 0})
+		return
+	}
+	key, cents := takes.Key(hz)
+	writeJSON(w, map[string]any{
+		"hz": hz, "key": key, "cents": cents, "name": keyName(key),
+	})
+}

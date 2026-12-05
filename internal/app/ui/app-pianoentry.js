@@ -126,7 +126,12 @@ window.gscoreMidiSources = (list) => {
   if (on && !sources.some((s) => s.id === on)) status("The MIDI keyboard was unplugged");
 };
 window.gscoreMidiIn = (note, velocity) => {
-  if (!listeningTo() || !velocity) return;
+  if (!listeningTo()) return;
+  if (take.on) {
+    takeKey(Number(note), Number(velocity) || 0, performance.now());
+    return;
+  }
+  if (!velocity) return;
   playedNote(Number(note));
 };
 
@@ -173,6 +178,11 @@ function onMidiMessage(e) {
   // The bottom nibble is the channel, which is ignored: a keyboard on
   // channel 3 is still the person playing.
   const kind = a & 0xf0;
+  // Recording in time: every key down and up, at the moment it happened.
+  if (take.on) {
+    if (kind === 0x90 || kind === 0x80) takeKey(note, kind === 0x90 ? velocity : 0, e.timeStamp || performance.now());
+    return;
+  }
   // A note-on with no velocity is how a great many keyboards send
   // note-off, and taking it for a key press writes every note twice.
   if (kind !== 0x90 || !velocity) return;
@@ -387,6 +397,176 @@ async function nativeMidiDialog() {
 function midiTick() {
   const el = $("#midi-tick");
   if (el) el.textContent = listeningTo() ? "\u2713" : "";
+}
+
+/* ---------- recording in time ---------- */
+
+/*
+ * Playing a passage in, in time, against the click.
+ *
+ * Step time writes one note per key and takes the length from the toolbar.
+ * This takes the length from the playing: a bar of clicks counts in, the
+ * click goes on, every key that goes down and comes up is noted against the
+ * first beat, and when it is stopped the whole take goes to the core, which
+ * works out what was meant and writes it from the start of the bar the
+ * cursor is in. See package perform.
+ *
+ * The finest note it writes is the one the toolbar is holding — pick a
+ * sixteenth for a busy passage and an eighth for a tune — and never finer
+ * than a thirty-second or coarser than a quarter.
+ */
+
+const take = {
+  on: false,
+  // Where it is written, and what it is played against.
+  where: null,
+  plan: null,
+  // The moment the first beat is heard, on the page's own clock, in
+  // milliseconds; how long a beat is, in seconds; and when the clicks
+  // began on the audio clock.
+  downbeat: 0,
+  beatSeconds: 0,
+  clickFrom: 0,
+  clicked: 0,
+  timer: 0,
+  // Keys down, by key, from when; and keys played, done.
+  held: new Map(),
+  notes: [],
+};
+
+// takeGrid is the finest note a take is written in, as a fraction of a
+// whole note: the toolbar's, between a thirty-second and a quarter.
+function takeGrid(duration) {
+  const den = { whole: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16, "32nd": 32, "64th": 64 }[duration] || 16;
+  return "1/" + Math.min(32, Math.max(4, den));
+}
+
+// fraction reads "3/8" as a number of whole notes.
+function fraction(s) {
+  const [n, d] = String(s || "").split("/").map(Number);
+  return n > 0 && d > 0 ? n / d : 0;
+}
+
+// takeKey notes a key going down or coming up, at a moment of the page's
+// clock. A key down earlier than half a beat before the first beat is part
+// of nothing and is let go of.
+function takeKey(note, velocity, at) {
+  const t = (at - take.downbeat) / 1000;
+  if (velocity > 0) {
+    if (t < -take.beatSeconds / 2) return;
+    if (take.held.has(note)) take.notes.push({ key: note, on: take.held.get(note), off: t });
+    take.held.set(note, t);
+    // Heard as it is played: most keyboards that plug into a computer make
+    // no sound of their own.
+    soundAsWritten({ midi: note });
+    return;
+  }
+  if (!take.held.has(note)) return;
+  take.notes.push({ key: note, on: take.held.get(note), off: t });
+  take.held.delete(note);
+}
+
+// startTake counts in and starts listening.
+async function startTake() {
+  if (!listeningTo()) {
+    await midiDialog();
+    midiTick();
+    if (!listeningTo()) {
+      status(t("Recording in time needs a MIDI keyboard: choose one in Play ▸ MIDI keyboard…"));
+      return;
+    }
+  }
+  const sel = state.selection;
+  if (!sel) {
+    status(t("Click the bar to record into first"));
+    return;
+  }
+  let plan;
+  try {
+    const q = new URLSearchParams({ part: String(sel.part), measure: String(sel.measure) });
+    plan = await (await fetch("/api/perform?" + q.toString())).json();
+  } catch (_) {
+    status(t("Could not read the tempo of that bar"));
+    return;
+  }
+  if (state.playing) stop();
+  wakeAudio();
+  await audio.resume().catch(() => {});
+
+  // How long a beat is: the bar's beat, as so many of the tempo's unit.
+  const beatSeconds = fraction(plan.beat) / fraction(plan.unit) * 60 / plan.bpm;
+  const clickFrom = audio.currentTime + 0.35;
+  const downbeatAudio = clickFrom + plan.beats * beatSeconds;
+  Object.assign(take, {
+    on: true,
+    where: { part: sel.part, measure: sel.measure, voice: state.voice || 0 },
+    plan, beatSeconds, clickFrom, clicked: 0,
+    // Heard when it reaches the ears, which is later than the audio clock
+    // says by however far behind the speakers are: and the player plays
+    // to what they hear.
+    downbeat: performance.now() + (downbeatAudio - audio.currentTime + outputLag()) * 1000,
+    held: new Map(),
+    notes: [],
+  });
+  const dest = audio.createGain();
+  dest.gain.value = 0.8;
+  dest.connect(audio.destination);
+  take.dest = dest;
+  // The clicks, a little ahead of when they are heard, for as long as it
+  // records; and the bar, said as it goes.
+  take.timer = setInterval(() => {
+    while (take.clickFrom + take.clicked * take.beatSeconds < audio.currentTime + 0.4) {
+      const k = take.clicked++;
+      click(take.clickFrom + k * take.beatSeconds, k % take.plan.beats === 0, take.dest);
+    }
+    const beat = Math.floor((audio.currentTime - outputLag() - take.clickFrom) / take.beatSeconds);
+    const where = $("#take-where");
+    if (where) {
+      where.textContent = beat < take.plan.beats
+        ? t("Count-in") + " " + (Math.max(0, beat) + 1)
+        : t("Bar") + " " + barNumberOf(take.where.measure + Math.floor(beat / take.plan.beats) - 1) +
+          " · " + (beat % take.plan.beats + 1);
+    }
+  }, 50);
+  $("#takebar").hidden = false;
+  $("#take-grid").textContent = takeGrid(state.tool.duration).replace("1/", "");
+  status(t("Recording — play after the count-in; Stop or Esc to finish"));
+}
+
+// finishTake stops, and writes what was played.
+async function finishTake() {
+  if (!take.on) return;
+  clearInterval(take.timer);
+  const now = (performance.now() - take.downbeat) / 1000;
+  for (const [key, on] of take.held) take.notes.push({ key, on, off: now });
+  take.held.clear();
+  take.on = false;
+  try { take.dest.disconnect(); } catch (_) { /* gone */ }
+  $("#takebar").hidden = true;
+  if (!take.notes.length) {
+    status(t("Nothing was played, so nothing was written"));
+    return;
+  }
+  const body = {
+    ...take.where, bpm: take.plan.bpm, unit: take.plan.unit,
+    grid: takeGrid(state.tool.duration), notes: take.notes,
+  };
+  const res = await fetch("/api/perform", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    status(t("Could not write the take:") + " " + (await res.text()).trim());
+    return;
+  }
+  const d = await res.json();
+  await refreshScore();
+  status(t("Recorded {notes} notes into {bars} bars — Undo takes it back")
+    .replace("{notes}", String(d.notes)).replace("{bars}", String(d.bars)));
+}
+
+function setupTake() {
+  $("#take-stop")?.addEventListener("click", () => void finishTake());
 }
 
 /* ---------- singing or whistling the music in ---------- */

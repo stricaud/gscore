@@ -1566,6 +1566,11 @@ async function action(name) {
       await playFromStart();
       break;
     case "stop":
+      // Stopping a take writes it.
+      if (take.on) {
+        await finishTake();
+        break;
+      }
       stop();
       break;
     case "metronome":
@@ -1877,6 +1882,7 @@ async function action(name) {
     case "page-setup": await pageSetupDialog(); break;
     case "midi-input": await midiDialog(); midiTick(); break;
     case "voice-input": if (voiceIn.on) stopVoice(); else await startVoice(); break;
+    case "record-take": if (take.on) await finishTake(); else await startTake(); break;
     case "tab": await tabDialog(); break;
     case "chord-builder": await chordBuilderDialog(); break;
     case "tab-transposition": await tabMoveDialog(); break;

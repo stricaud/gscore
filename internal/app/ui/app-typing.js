@@ -262,6 +262,8 @@ const MENU_DRAWINGS = {
    * Drawn rather than set from the font, because the font has no piano
    * keyboard in it — SMuFL's "keyboard" glyphs are the pedalling and
    * fingering marks written over one, not the thing itself. */
+  // A record button: the circle, filled.
+  "record-take": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
   // A microphone.
   "voice-input": '<rect x="9" y="3" width="6" height="11" rx="3"/>' +
     '<path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/><path d="M8.5 21h7"/>',

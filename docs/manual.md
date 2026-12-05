@@ -545,6 +545,16 @@ you ask for it and then remembered between sessions.
 **MIDI keyboard…** plays music *in*: a key pressed writes a note at the
 cursor.
 
+**Record in time…** plays a passage in with its rhythm. Put the cursor in the
+bar to start from and choose the shortest note you mean to play in the
+toolbar — an eighth for a tune, a sixteenth for something busier. A bar of
+clicks counts in at the score's tempo, the click goes on while you play, and
+**Stop and write** (or Esc) writes what you played from the start of that
+bar, over what was there: each note on the nearest step, keys played
+together as chords, notes tied over barlines, and a rest wherever you left a
+beat or more of silence. One Undo takes the whole take back. It needs a MIDI
+keyboard for now; the microphone will follow.
+
 **Sing or whistle notes in** does the same with the microphone. Sing,
 whistle or play one note at a time: once it has been held steady for a
 moment it is written at the cursor, with the length the toolbar is holding,

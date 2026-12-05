@@ -5023,6 +5023,52 @@ paths:
                   cancelled: { type: boolean }
                   unavailable: { type: boolean }
 
+  /api/perform:
+    post:
+      tags: [write]
+      summary: Write music played in time into a staff
+      description: >
+        The keys played against a click, each with the moment it went down
+        and came up in seconds from the first beat. Each note starts on the
+        nearest step of the grid, keys on the same step are a chord, a note
+        lasts until the next unless a beat or more of silence follows, and
+        the result is laid into bars from the start of the bar named — tied
+        over barlines and spelled along the beats — over whatever that line
+        of music held there. One edit, undone in one.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                part: { type: integer }
+                measure: { type: integer, description: The bar the first beat is the start of. }
+                voice: { type: integer, description: "The line of the staff, from 0." }
+                bpm: { type: number }
+                unit: { type: string, description: "The beat the tempo counts: \"1/4\"." }
+                grid: { type: string, description: "The shortest note meant: \"1/16\"." }
+                notes:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      key: { type: integer }
+                      "on": { type: number }
+                      "off": { type: number }
+      responses:
+        "200":
+          description: How much was written.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  measure: { type: integer }
+                  bars: { type: integer }
+                  notes: { type: integer }
+        "400": { $ref: "#/components/responses/Error" }
+
   /api/pitch:
     post:
       tags: [play]

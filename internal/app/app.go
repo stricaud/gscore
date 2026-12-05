@@ -741,6 +741,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/grace":            a.handleGrace,
 		"/api/pairnotation":     a.handlePairNotation,
 		"/api/pairtab":          a.handlePairTab,
+		"/api/perform":          a.handlePerform,
 		"/api/cover":            a.handleCover,
 		"/api/symbolscale":      a.handleScaleSymbol,
 		"/api/stamp":            a.handleStamp,

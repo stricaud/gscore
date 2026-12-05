@@ -36,9 +36,10 @@ const grab = (name) => {
 // onMidiMessage is given a fake midiIn so what it decided can be read back.
 function listener() {
   const played = [];
-  const fn = new Function("midiIn", "playedNote",
+  // Not recording in time: see recordtake_test.
+  const fn = new Function("midiIn", "playedNote", "take",
     grab("onMidiMessage") + "\nreturn onMidiMessage;")(
-      {}, (n) => played.push(n));
+      {}, (n) => played.push(n), { on: false });
   return { fn, played };
 }
 

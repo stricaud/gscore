@@ -748,6 +748,9 @@
       <!-- The microphone instead: a note sung, whistled or played is
            written the way a MIDI key is. See startVoice. -->
       <button data-action="voice-input"><span>Sing or whistle notes in</span><kbd id="voice-tick"></kbd></button>
+      <!-- Playing a passage in time against the click, the rhythm and all.
+           See startTake. -->
+      <button data-action="record-take"><span>Record in time…</span></button>
       <hr>
       <button data-action="play"><span>Play / Pause</span><kbd>⇧Space</kbd></button>
       <button data-action="play-from-start"><span>Play from the beginning</span><kbd>⌃⇧Space</kbd></button>
@@ -1001,6 +1004,14 @@
   <input type="text" id="type-line" autocomplete="off" spellcheck="false"
          aria-label="Type music here" placeholder="8abcdef">
   <span id="type-hint"></span>
+</div>
+
+<!-- Recording in time: where in the take it is, and the way to stop. -->
+<div id="takebar" hidden>
+  <span class="take-dot" aria-hidden="true"></span>
+  <b id="take-where" aria-live="off">Count-in</b>
+  <span class="voice-hint">Written in notes down to 1/<span id="take-grid">16</span> — the toolbar's length.</span>
+  <button type="button" id="take-stop">Stop and write</button>
 </div>
 
 <!-- Listening: what the microphone hears, as it hears it, and where it

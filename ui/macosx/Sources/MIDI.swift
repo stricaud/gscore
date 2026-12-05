@@ -32,8 +32,9 @@ final class MIDIIn {
     /// only notes and velocities, for as long as the status does not change.
     private var status: UInt8 = 0
 
-    /// What to do with a key pressed, and with a change to the list of
-    /// keyboards. Both are called on the main thread.
+    /// What to do with a key pressed or let go — let go is a velocity of
+    /// nothing — and with a change to the list of keyboards. Both are
+    /// called on the main thread.
     var onNote: ((Int, Int) -> Void)?
     var onChange: (() -> Void)?
 
@@ -112,10 +113,14 @@ final class MIDIIn {
                 // How many data bytes this kind of message carries.
                 let size = (kind == 0xC0 || kind == 0xD0) ? 1 : 2
                 guard status != 0, i + size <= bytes.count else { break }
-                // A note-on with no velocity is how many keyboards say
-                // note-off, and is not a key pressed.
-                if kind == 0x90, size == 2, bytes[i + 1] > 0 {
+                // A key pressed, with how hard; and a key let go, as a
+                // velocity of nothing — which is how many keyboards send a
+                // note-off anyway. Playing in time needs both: how long a
+                // note was held is half of what its length is.
+                if kind == 0x90, size == 2 {
                     pressed.append((Int(bytes[i]), Int(bytes[i + 1])))
+                } else if kind == 0x80, size == 2 {
+                    pressed.append((Int(bytes[i]), 0))
                 }
                 i += size
             }

@@ -51,7 +51,7 @@ test("a key pressed is written while a keyboard is listened to, and not otherwis
     .call(null, (n) => played.push(n), () => port);
   const window = {};
   const press = (port, note, vel) => {
-    new Function("window", "playedNote", "listeningTo", body)(window, (n) => played.push(n), () => port);
+    new Function("window", "playedNote", "listeningTo", "take", body)(window, (n) => played.push(n), () => port, { on: false });
     window.gscoreMidiIn(note, vel);
   };
   press("1234", 60, 90);
@@ -81,7 +81,8 @@ test("the application reads the keyboards and answers the page", () => {
   assert.ok(delegate.includes("window.gscoreMidiIn && window.gscoreMidiIn("));
   assert.ok(delegate.includes("window.gscoreMidiSources && window.gscoreMidiSources("));
   // A note-on with no velocity is a note-off, and running status is kept.
-  assert.ok(swift.includes("if kind == 0x90, size == 2, bytes[i + 1] > 0"));
+  // And a key let go is sent as a velocity of nothing, for playing in time.
+  assert.ok(swift.includes("} else if kind == 0x80, size == 2 {"));
   assert.ok(swift.includes("status = b"));
   // And the framework is linked.
   assert.ok(build.includes("-framework CoreMIDI"));

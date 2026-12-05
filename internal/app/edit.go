@@ -3682,6 +3682,17 @@ type clipboard struct {
 	// as eight bars in one clef, the second half of them read against the
 	// wrong one — "I made a selection but the key has not been captured".
 	clefs map[clipBar]model.Clef
+	// reads is how each staff of the copy is read: the transposition of
+	// the instrument it was copied from, by the staff of the copy.
+	//
+	// What is stored on a staff is what its player reads, and a B flat
+	// trumpet reads a tone above what it sounds. Its notes pasted as they
+	// stand onto a flute's staff are a tone too high for the flute — the
+	// same marks on the page and different music. A copy is of music, so
+	// it remembers who was reading it and is written out again for whoever
+	// it is given to: see pasteFor. A staff that is not here — a copy from
+	// another program — is taken as written for whoever receives it.
+	reads map[int]model.Transposition
 }
 
 // clipBar is one bar of one staff of a copy.
@@ -3823,6 +3834,13 @@ func (a *App) handleCopy(w http.ResponseWriter, r *http.Request) {
 		}
 		clip.clefs[clipBar{barSlot[b.measure], b.part - top}] = *m.Clef
 	}
+	// And who was reading each staff of it.
+	clip.reads = map[int]model.Transposition{}
+	for b := range taken {
+		if b.part >= 0 && b.part < len(a.score.Parts) && transposable(a.score.Parts[b.part]) {
+			clip.reads[b.part-top] = a.score.Parts[b.part].Transpose
+		}
+	}
 	*a.clipboard() = clip
 	a.copiedAt = a.publishClip(&clip)
 	writeJSON(w, map[string]int{
@@ -3915,6 +3933,9 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 	type line struct{ part, voice int }
 	touched := map[line]bool{}
 	parts := map[int]*model.Part{}
+	// The staves the copy had to be written out again for: another
+	// instrument's reading of the same music.
+	moved := map[int]bool{}
 	for _, piece := range pieces {
 		// A fresh copy each time, so pasting twice does not give two
 		// references to the same notes — changing one would silently change
@@ -3939,6 +3960,11 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 			continue // nowhere to put this piece
 		}
 		parts[part] = p
+		// Written out for whoever reads this staff, where that is not who
+		// read the one it was copied from.
+		if pasteFor(add, clip, piece.staff, p) {
+			moved[part] = true
+		}
 		v, err := voiceForWriting(m, voice)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -4002,6 +4028,11 @@ func (a *App) handlePaste(w http.ResponseWriter, r *http.Request) {
 		"pasted": pasted, "measure": measure, "at": idx,
 		"bars": bars(pieces), "voices": clip.voices(),
 	}
+	if len(moved) > 0 {
+		// Said, because the notes on the page are not the notes that were
+		// copied and somebody comparing the two should be told why.
+		out["transposed"] = true
+	}
 	if from != "" {
 		// Where it came from, and what of it could not be read.
 		out["from"] = from
@@ -4059,6 +4090,43 @@ func pasteClefs(clip *clipboard, parts map[int]*model.Part, partIdx, measIdx, af
 			p.Measures[after].Clef = &back
 		}
 	}
+}
+
+// pasteFor writes copied music out for the instrument that is to read it,
+// and says whether anything had to move.
+//
+// The copy keeps how the staff it came from is read. Where the staff it is
+// going to is read differently — a trumpet's bars given to a flute — every
+// note moves by the distance between the two readings, so that what is
+// heard is what was copied. Between two staves read the same way, and that
+// is nearly every paste there is, nothing moves at all.
+//
+// A staff with no pitches — a drum's — is left as it is in both directions:
+// its notes are instruments and not heights.
+func pasteFor(add []model.Element, clip *clipboard, staff int, to *model.Part) bool {
+	from, known := clip.reads[staff]
+	if !known || !transposable(to) {
+		return false
+	}
+	steps := from.Steps() - to.Transpose.Steps()
+	semis := from.Semitones() - to.Transpose.Semitones()
+	if steps == 0 && semis == 0 {
+		return false
+	}
+	changed := false
+	for _, el := range add {
+		switch n := el.(type) {
+		case *model.Note:
+			movePitch(n, steps, semis)
+			changed = true
+		case *model.Chord:
+			for _, cn := range n.Notes {
+				movePitch(cn, steps, semis)
+			}
+			changed = true
+		}
+	}
+	return changed
 }
 
 // bars is how many bars a copy was laid out over.

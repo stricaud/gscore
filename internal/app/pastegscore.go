@@ -54,6 +54,10 @@ type clipDoc struct {
 	// gscore that did not copy them, and passed over by one that does not
 	// read them.
 	Clefs [][3]int `json:"clefs,omitempty"`
+	// Reads is how each staff of the copy is read, so that the gscore it
+	// is pasted into can write it out for its own instrument: the staff,
+	// and the three numbers of its transposition. See clipboard.reads.
+	Reads [][4]int `json:"reads,omitempty"`
 }
 
 const clipDocVersion = 1
@@ -116,6 +120,10 @@ func encodeClip(c *clipboard, a *App) ([]byte, error) {
 	for at, clef := range c.clefs {
 		doc.Clefs = append(doc.Clefs, [3]int{at.bar, at.staff, int(clef)})
 	}
+	for staff, tr := range c.reads {
+		doc.Reads = append(doc.Reads, [4]int{staff, tr.Diatonic, tr.Chromatic, tr.OctaveChange})
+	}
+	sort.Slice(doc.Reads, func(i, j int) bool { return doc.Reads[i][0] < doc.Reads[j][0] })
 	sort.Slice(doc.Clefs, func(i, j int) bool {
 		return doc.Clefs[i][1] < doc.Clefs[j][1] ||
 			(doc.Clefs[i][1] == doc.Clefs[j][1] && doc.Clefs[i][0] < doc.Clefs[j][0])
@@ -148,6 +156,12 @@ func (a *App) decodeClip(data []byte) (*clipboard, error) {
 			w = clipAt{bar: doc.Where[i][0], voice: doc.Where[i][1], staff: doc.Where[i][2]}
 		}
 		clip.where = append(clip.where, w)
+	}
+	for _, r := range doc.Reads {
+		if clip.reads == nil {
+			clip.reads = map[int]model.Transposition{}
+		}
+		clip.reads[r[0]] = model.Transposition{Diatonic: r[1], Chromatic: r[2], OctaveChange: r[3]}
 	}
 	for _, c := range doc.Clefs {
 		if clip.clefs == nil {

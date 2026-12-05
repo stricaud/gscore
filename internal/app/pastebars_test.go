@@ -517,3 +517,131 @@ func TestTheClefTravelsBetweenGscores(t *testing.T) {
 		t.Errorf("the clef came across as %v (%v)", got, ok)
 	}
 }
+
+/*
+ * Music pasted onto another instrument's staff sounds as it did.
+ *
+ * What a staff holds is what its player reads, and a B flat trumpet reads a
+ * tone above what it sounds. A trumpet's bar pasted as it stands onto the
+ * flute's staff was the same notes on the page and a tone too high in the
+ * air: "I have a staff for trumpet and I want to copy/paste for the flute;
+ * however it needs transposition."
+ */
+
+// trumpetAndFlute is a B flat trumpet over a flute, the trumpet's first bar
+// written C D E F as it reads them — which sounds B flat C D E flat.
+func trumpetAndFlute(h *harness) {
+	h.t.Helper()
+	s := h.app.score
+	trumpet := s.Parts[0]
+	trumpet.Name = "B♭ Trumpet"
+	trumpet.Transpose = model.Transposition{Diatonic: -1, Chromatic: -2}
+	flute := *trumpet
+	flute.Name, flute.Transpose = "Flute", model.Transposition{}
+	flute.Key = model.KeySignature{Fifths: -2}
+	flute.Measures = nil
+	for range trumpet.Measures {
+		flute.Measures = append(flute.Measures, &model.Measure{Voices: []*model.Voice{{}}})
+	}
+	s.Parts = append(s.Parts, &flute)
+	for i := 0; i < 4; i++ {
+		h.note(0, 0, i, "quarter")
+	}
+}
+
+func pitchesOn(h *harness, part, measure int) string {
+	h.t.Helper()
+	var out []string
+	for _, el := range h.app.score.Parts[part].Measures[measure].Voices[0].Elements {
+		if n, ok := el.(*model.Note); ok {
+			out = append(out, n.Pitch.String())
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func TestMusicPastedOntoAnotherInstrumentSoundsTheSame(t *testing.T) {
+	h := newHarness(t)
+	trumpetAndFlute(h)
+	written := pitchesOn(h, 0, 0)
+
+	h.post("/api/copy?sel=0:0:0,0:0:1,0:0:2,0:0:3")
+	got := h.post("/api/paste?part=1&measure=0&at=0")
+	if got["transposed"] != true {
+		t.Errorf("the paste does not say the music was written out again: %v", got)
+	}
+	// A major second lower for the flute, note for note.
+	trumpet, flute := h.app.score.Parts[0], h.app.score.Parts[1]
+	ft := flute.Measures[0].Voices[0].Elements
+	if len(ft) < 4 {
+		t.Fatalf("the flute's bar holds %d things", len(ft))
+	}
+	for i, el := range trumpet.Measures[0].Voices[0].Elements {
+		read := el.(*model.Note).Pitch
+		wantSound := trumpet.Transpose.Apply(read)
+		if got := ft[i].(*model.Note).Pitch; got.MIDI() != wantSound.MIDI() || got.Step != wantSound.Step {
+			t.Errorf("note %d: the trumpet reads %v and sounds %v; the flute was given %v", i+1, read, wantSound, got)
+		}
+	}
+	if pitchesOn(h, 0, 0) != written {
+		t.Errorf("copying from the trumpet changed it: %s", pitchesOn(h, 0, 0))
+	}
+
+	// And back again: the flute's bar given to the trumpet is what the
+	// trumpet had.
+	h.post("/api/copy?sel=1:0:0,1:0:1,1:0:2,1:0:3")
+	h.post("/api/paste?part=0&measure=1&at=0")
+	if got := pitchesOn(h, 0, 1); got != written {
+		t.Errorf("from the flute back to the trumpet: %s, want %s", got, written)
+	}
+}
+
+// Between two staves read the same way nothing moves, and nothing is said.
+func TestAPasteOnTheSameInstrumentMovesNothing(t *testing.T) {
+	h := newHarness(t)
+	trumpetAndFlute(h)
+	h.post("/api/copy?sel=0:0:0,0:0:1,0:0:2,0:0:3")
+	got := h.post("/api/paste?part=0&measure=1&at=0")
+	if _, said := got["transposed"]; said {
+		t.Errorf("a trumpet's bar pasted on the trumpet's staff was called transposed: %v", got)
+	}
+	if a, b := pitchesOn(h, 0, 0), pitchesOn(h, 0, 1); a != b {
+		t.Errorf("the copy reads %s and the original %s", b, a)
+	}
+}
+
+// A drum's staff has no heights to move: what is pasted onto one is left
+// as it was, and so is what is copied from one.
+func TestAPasteOntoADrumStaffIsLeftAlone(t *testing.T) {
+	h := newHarness(t)
+	trumpetAndFlute(h)
+	h.app.score.Parts[1].Clef = model.Percussion
+	written := pitchesOn(h, 0, 0)
+	h.post("/api/copy?sel=0:0:0,0:0:1,0:0:2,0:0:3")
+	got := h.post("/api/paste?part=1&measure=0&at=0")
+	if _, said := got["transposed"]; said || pitchesOn(h, 1, 0) != written {
+		t.Errorf("onto a drum staff: %v, now %s", got, pitchesOn(h, 1, 0))
+	}
+}
+
+// And who was reading the copy travels to another gscore with it.
+func TestTheReadingTravelsBetweenGscores(t *testing.T) {
+	h := newHarness(t)
+	clip := &clipboard{
+		elements: []model.Element{&model.Note{
+			Pitch: model.Pitch{Step: model.StepC, Octave: 5}, Dur: model.Duration{Num: 1, Den: 1}}},
+		where: []clipAt{{bar: 0}},
+		reads: map[int]model.Transposition{0: {Diatonic: -1, Chromatic: -2}},
+	}
+	data, err := encodeClip(clip, h.app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := h.app.decodeClip(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := back.reads[0]; !ok || got != (model.Transposition{Diatonic: -1, Chromatic: -2}) {
+		t.Errorf("the reading came across as %+v (%v)", got, ok)
+	}
+}

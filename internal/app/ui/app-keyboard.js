@@ -2741,6 +2741,10 @@ async function pasteClipboard() {
   // could not be read.
   let msg = `Pasted ${d.pasted} ${d.pasted === 1 ? "note" : "notes"}`;
   if (d.from) msg += ` from ${d.from}`;
+  // Copied from an instrument that reads differently — a B flat trumpet's
+  // bars given to a flute — and written out again so that it sounds the
+  // same. Said, because the notes on the page are not the ones copied.
+  if (d.transposed) msg += ", transposed for this instrument so it sounds the same";
   if (d.skipped?.length) {
     msg += `; ${d.skipped.length} ${d.skipped.length === 1 ? "thing" : "things"} could not be read`;
   }

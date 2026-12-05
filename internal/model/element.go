@@ -539,6 +539,12 @@ type Marks struct {
 	// where the second one starts, which is a note and not a bar.
 	Chord *ChordSymbol
 
+	// Figures are the figured bass under this note: the numbers a continuo
+	// player reads the harmony from. Usually one stack, standing under the
+	// note; more where the harmony moves while the bass holds, each saying
+	// how far into the note it stands.
+	Figures []FiguredBass
+
 	// Texts are words written near this note: "rit.", "solo", a fingering, a
 	// note to the player. They hang off a note rather than off a point on the
 	// page, so that they stay where they belong when the music is re-engraved
@@ -733,6 +739,46 @@ func (g *GraceGroup) Duration() Duration {
 		total = total.Add(n.Dur)
 	}
 	return total
+}
+
+// FiguredBass is one stack of figures under a bass line: "6" over "4", a
+// sharp on its own, a "7" with a line after it.
+//
+// It is the continuo player's chord symbol and is kept as what is written,
+// not as the chord it stands for: a figure is an interval over the bass and
+// an alteration, and which of them an edition prints — "6" for a first
+// inversion and nothing at all for a root position — is the edition's
+// business and part of what is being read.
+type FiguredBass struct {
+	// After is how far into the note the stack stands. Nothing for one
+	// under the note itself; a quarter for the harmony that changes on the
+	// second beat of a held half note.
+	After Duration
+	// Figures are the rows, the top one first.
+	Figures []Figure
+}
+
+// Figure is one row of a stack of figured bass.
+type Figure struct {
+	// Number is the interval over the bass, and nought for a row with no
+	// number in it: an accidental alone, which is the third altered, or a
+	// row left empty so that the rows under it keep their places.
+	Number int
+	// Accidental is the alteration written with the number, as the sign
+	// that is printed. NoAccidental for none.
+	Accidental Accidental
+	// AccidentalAfter puts the sign after the number where it is usually
+	// before it.
+	AccidentalAfter bool
+	// Stroke says the alteration is shown as a stroke through the number
+	// in place of a sign: 1 for the raised figure, which is the usual one
+	// — the 6 with a line through its top — and -1 for the lowered.
+	Stroke int
+	// Parens puts the row in brackets: a figure the editor supplied.
+	Parens bool
+	// Hold is how long the figure is held, drawn as a line after it. The
+	// harmony stays while the bass moves under it.
+	Hold Duration
 }
 
 // ChordSymbol is the name of a chord, written above the staff.

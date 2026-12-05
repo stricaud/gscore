@@ -480,6 +480,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 	}
 	e.drawStemsAndBeams(part, items, time)
 	e.barItems = items
+	e.figuresCarry(b, items, music, end)
 	for i, p := range items {
 		if m := p.marks(); m != nil {
 			e.articMeasure = b.index
@@ -496,6 +497,7 @@ func (e *engraver) drawMeasure(part *model.Part, b measureBox, x, end float64, s
 			// begins, so it has to be settled first.
 			e.extendAt(part, m, p, b.index)
 			e.drawLyrics(m, p, items[i+1:])
+			e.figuresAt(m, p, items, b, end)
 			e.drawTexts(m, p, b.index)
 			// How the note is played: a bend, a mute, a harmonic. The
 			// hammer-ons and the slides are not here — they need the

@@ -26,6 +26,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"strings"
 	"testing"
 
@@ -491,6 +492,42 @@ func voltaAt(at, dur string, segments ...string) string {
 	return key
 }
 
+// figured holds the figured bass a test asked for: the bass note, the notes
+// over it with what is printed of each, and how long it is held and how
+// long after it a suspension falls.
+type figuredOver struct {
+	// note and sign are the note's name and Dorico's name for its
+	// accidental. number and alteration say whether each is printed, in
+	// Dorico's words; slash says the alteration is a stroke through the
+	// number. held is the note suspended before this one, where there is.
+	note, sign         string
+	number, alteration string
+	slash, after       bool
+	compound           bool
+	held, heldSign     string
+}
+
+var figuredAt = map[string]struct {
+	at, bass      string
+	over          []figuredOver
+	hold, resolve string
+}{}
+
+// figuresAt asks for figured bass at a moment.
+func figuresAt(at, bass, hold, resolve string, over ...figuredOver) string {
+	key := "figures " + at + " " + itoa(len(figuredAt))
+	figuredAt[key] = struct {
+		at, bass      string
+		over          []figuredOver
+		hold, resolve string
+	}{at, bass, over, hold, resolve}
+	return key
+}
+
+// figuresShownFor says which player the project's layout shows them for.
+// Without it they are written and printed for nobody.
+const figuresShown = "figures shown for the player"
+
 // keyTurns holds the key changes a test asked for on a staff.
 var keyTurns = map[string]struct{ at, note string }{}
 
@@ -740,6 +777,64 @@ func built(t *testing.T, time [2]string, key string, notes []played,
 					e.leaf("presetID", "tempopreset.ritardando"))))
 	}
 
+	for _, kind := range extra {
+		f, ok := figuredAt[kind]
+		if !ok {
+			continue
+		}
+		var entries, pitches, looks []int32
+		prop := func(kind, value string) {
+			entries = append(entries, e.node("entry",
+				e.leaf("propertyType", kind),
+				e.leaf("value", `string: "`+value+`"`)))
+		}
+		if f.hold != "" {
+			prop("kFiguredBassHoldOffset", f.hold)
+		}
+		if f.resolve != "" {
+			prop("kFiguredBassResolutionOffset", f.resolve)
+		}
+		for _, o := range f.over {
+			kids := []int32{}
+			if o.held != "" {
+				kids = append(kids,
+					e.leaf("noteNameForSuspensionIfAny", o.held),
+					e.leaf("accidentalTypeForSuspensionIfAny", o.heldSign))
+			}
+			kids = append(kids, e.leaf("noteName", o.note), e.leaf("accidentalType", o.sign))
+			pitches = append(pitches, e.node("figuredBassPitches", kids...))
+			how, where, sus := "kUseEngravingOptions", "kUseEngravingOptions", "kUseEngravingOptions"
+			if o.slash {
+				how = "kUseSlashOrSymbol"
+			}
+			if o.after {
+				where = "kAfterNumber"
+			}
+			if o.held != "" {
+				sus = "kShow"
+			}
+			looks = append(looks, e.node("appearanceInfo",
+				e.leaf("visibilityForMainNumber", o.number),
+				e.leaf("visibilityForMainAlteration", o.alteration),
+				e.leaf("visibilityForSuspensionNumber", sus),
+				e.leaf("visibilityForSuspensionAlteration", "kHide"),
+				e.leaf("relativePositionOfMainAlteration", where),
+				e.leaf("relativePositionOfSuspensionAlteration", "kUseEngravingOptions"),
+				e.leaf("mainAlterationType", how),
+				e.leaf("suspensionAlterationType", "kUseEngravingOptions"),
+				e.leaf("isCompoundInterval", map[bool]string{true: "true", false: "false"}[o.compound])))
+		}
+		globalEvents = append(globalEvents, e.node("FiguredBassEventDefinition",
+			e.leaf("position", f.at),
+			e.leaf("duration", "0"),
+			e.node("propertyTable", e.node("entries", entries...)),
+			e.node("figuredBassEventData",
+				e.node("originalBassNoteInScore",
+					e.leaf("noteName", f.bass),
+					e.leaf("accidentalType", "kNatural")),
+				e.node("figuredBassPitches", pitches...),
+				e.node("appearanceInfo", looks...))))
+	}
 	globalBlock := e.node("block",
 		e.leaf("blockID", "20"),
 		e.leaf("parentEventStreamType", "kGlobalTimebaseStream"),
@@ -932,6 +1027,18 @@ func built(t *testing.T, time [2]string, key string, notes []played,
 				e.leaf("blockInstanceIDs", "300"),
 				e.leaf("eventStreamType", "kInstrumentStaveStream"))))
 
+	// The layouts, which are where a project says whose staff the figured
+	// bass is printed under.
+	var layouts []int32
+	for _, kind := range extra {
+		if kind == figuresShown {
+			layouts = append(layouts, e.node("layout",
+				e.node("layoutOptions",
+					e.node("figuredBassLayoutOptions",
+						e.leaf("playersToShowFiguredBass", "0"),
+						e.leaf("staveRelativePosition", "kBelow")))))
+		}
+	}
 	root := e.node("kScore",
 		e.leaf("fileVersion", "1.1417"),
 		// The library says what an instrument is; the player says which
@@ -958,7 +1065,8 @@ func built(t *testing.T, time [2]string, key string, notes []played,
 					e.node("instrument",
 						e.leaf("instrumentID", "0"),
 						e.leaf("entityID", "instrument.wind.flute"))))),
-		e.list("flows", flow))
+		e.list("flows", flow),
+		e.list("layouts", layouts...))
 
 	return project(e.bytes(root), `<?xml version="1.0"?><Score>
 <title>A piece</title><composer>Somebody</composer></Score>`)
@@ -3652,5 +3760,167 @@ func TestADynamicOnAVoiceIsNotReportedAsLost(t *testing.T) {
 			t.Errorf("a dynamic that was read was reported as not read: %v",
 				pe.Details())
 		}
+	}
+}
+
+/* ---------- the figured bass ---------- */
+
+// figuresOf is the figures under a bar of a part, as they would be read
+// aloud: each stack with how far into its note it stands, its rows top to
+// bottom, a sign before or after its number, a stroke as "+" or "-", and
+// how long a held one is held.
+func figuresOf(p *model.Part, bar int) string {
+	sign := map[model.Accidental]string{model.Sharp: "#", model.Flat: "b",
+		model.Natural: "n", model.DoubleSharp: "x", model.DoubleFlat: "bb"}
+	var stacks []string
+	for _, el := range p.Measures[bar].Voices[0].Elements {
+		mk := marksOf(el)
+		if mk == nil {
+			continue
+		}
+		for _, fb := range mk.Figures {
+			var rows []string
+			for _, f := range fb.Figures {
+				num := ""
+				if f.Number > 0 {
+					num = itoa(f.Number)
+				}
+				switch {
+				case f.Stroke > 0:
+					num += "+"
+				case f.Stroke < 0:
+					num += "-"
+				case f.AccidentalAfter:
+					num += sign[f.Accidental]
+				default:
+					num = sign[f.Accidental] + num
+				}
+				if num == "" {
+					num = "_"
+				}
+				if f.Parens {
+					num = "(" + num + ")"
+				}
+				if !f.Hold.IsZero() {
+					num += " held " + f.Hold.String()
+				}
+				rows = append(rows, num)
+			}
+			at := ""
+			if !fb.After.IsZero() {
+				at = "after " + fb.After.String() + ": "
+			}
+			stacks = append(stacks, at+strings.Join(rows, " over "))
+		}
+	}
+	return strings.Join(stacks, " | ")
+}
+
+// A bass line of four quarters and then a whole note, in C: C D E F | G.
+func figuredBassLine() []played {
+	return []played{
+		{at: "0", dur: "1", pitch: 48}, {at: "1", dur: "1", pitch: 50},
+		{at: "2", dur: "1", pitch: 52}, {at: "3", dur: "1", pitch: 53},
+		{at: "4", dur: "4", pitch: 43},
+	}
+}
+
+func TestTheFiguresAreWorkedOutFromTheNotesOverTheBass(t *testing.T) {
+	show, hide := "kShow", "kHide"
+	scores := read(t, built(t, [2]string{"4", "4"}, "C", figuredBassLine(),
+		figuresShown,
+		// Over C: E and G, a root position, of which nothing is printed.
+		figuresAt("0", "C", "", "",
+			figuredOver{note: "E", sign: "kNatural", number: hide, alteration: hide},
+			figuredOver{note: "G", sign: "kNatural", number: hide, alteration: hide}),
+		// Over D: a first inversion, the 6 printed and the 3 not, and the
+		// file lists them from the bass up.
+		figuresAt("1", "D", "", "",
+			figuredOver{note: "F", sign: "kNatural", number: hide, alteration: hide},
+			figuredOver{note: "B", sign: "kNatural", number: show, alteration: hide}),
+		// Over E: the third raised and printed as its sign alone, under a
+		// 7 with a flat before it.
+		figuresAt("2", "E", "", "",
+			figuredOver{note: "G", sign: "kSharp", number: hide, alteration: show},
+			figuredOver{note: "D", sign: "kFlat", number: show, alteration: show}),
+		// Over F: a sixth raised, shown by a stroke through the number,
+		// and a ninth, which is a second an octave up.
+		figuresAt("3", "F", "", "",
+			figuredOver{note: "D", sign: "kSharp", number: show, alteration: show, slash: true, after: true},
+			figuredOver{note: "G", sign: "kNatural", number: show, alteration: hide, compound: true}),
+	))
+	p := scores[0].Parts[0]
+	want := "6 | b7 over # | 9 over 6+"
+	if got := figuresOf(p, 0); got != want {
+		t.Errorf("the figures are\n  %s\nwant\n  %s", got, want)
+	}
+}
+
+func TestASuspensionIsTwoStacksAndAHeldFigureHasItsLength(t *testing.T) {
+	show, hide := "kShow", "kHide"
+	raw := built(t, [2]string{"4", "4"}, "C", figuredBassLine(),
+		figuresShown,
+		// Over the G that fills the second bar: a 6 over a 4 that falls to
+		// a 3 two beats later, the 6 held for the whole bar.
+		figuresAt("4", "G", "4", "2",
+			figuredOver{note: "B", sign: "kNatural", number: show, alteration: hide,
+				held: "C", heldSign: "kNatural"},
+			figuredOver{note: "E", sign: "kNatural", number: show, alteration: hide}),
+		// And over the D of the first bar, held and nothing printed: a
+		// line by itself.
+		figuresAt("1", "D", "1", "",
+			figuredOver{note: "F", sign: "kNatural", number: hide, alteration: hide}),
+	)
+	scores, err := Import(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("it was read with a complaint: %v", err)
+	}
+	p := scores[0].Parts[0]
+	if got := figuresOf(p, 0); got != "_ held 1/4" {
+		t.Errorf("the first bar's figures are %q", got)
+	}
+	// The 3 is in the row the 4 was in, under a row left empty for the 6
+	// that is still sounding, and half a bar into the note.
+	want := "6 held 1/1 over 4 | after 1/2: _ over 3 held 1/2"
+	if got := figuresOf(p, 1); got != want {
+		t.Errorf("the second bar's figures are\n  %s\nwant\n  %s", got, want)
+	}
+}
+
+func TestFiguresNoLayoutShowsAreSaidAndNotPrinted(t *testing.T) {
+	raw := built(t, [2]string{"4", "4"}, "C", figuredBassLine(),
+		figuresAt("1", "D", "", "",
+			figuredOver{note: "B", sign: "kNatural", number: "kShow", alteration: "kHide"}))
+	scores, err := Import(bytes.NewReader(raw))
+	var partial *PartialError
+	if !errors.As(err, &partial) || len(scores) != 1 {
+		t.Fatalf("read as %v with %d scores", err, len(scores))
+	}
+	if got := strings.Join(partial.Skipped, "; "); !strings.Contains(got,
+		"figured bass that no layout of the project shows") {
+		t.Errorf("what was said is %q", got)
+	}
+	if got := figuresOf(scores[0].Parts[0], 0); got != "" {
+		t.Errorf("and yet there are figures: %q", got)
+	}
+}
+
+func TestFiguresOverARestAreNotPrintedThereEither(t *testing.T) {
+	notes := []played{
+		{at: "0", dur: "1", pitch: 48}, {at: "1", dur: "1", rest: true},
+		{at: "2", dur: "2", pitch: 52},
+	}
+	raw := built(t, [2]string{"4", "4"}, "C", notes, figuresShown,
+		figuresAt("1", "D", "", "",
+			figuredOver{note: "B", sign: "kNatural", number: "kShow", alteration: "kHide"}),
+		// A half note with the harmony changing on its second beat.
+		figuresAt("3", "E", "", "",
+			figuredOver{note: "C", sign: "kNatural", number: "kShow", alteration: "kHide"}))
+	scores, err := Import(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatalf("it was read with a complaint: %v", err)
+	}
+	if got := figuresOf(scores[0].Parts[0], 0); got != "after 1/4: 6" {
+		t.Errorf("the figures are %q", got)
 	}
 }

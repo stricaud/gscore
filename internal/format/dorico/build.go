@@ -553,6 +553,16 @@ func buildFlow(t *tree, flow int32, players map[string]string,
 	s.Identity.Title = t.str(flow, "flowName")
 
 	tempo := readTempo(t, streams, skipped)
+	// The figured bass, and under whose staff it goes: the last staff of
+	// each player a layout shows it for, which for an organ is the pedals
+	// or the left hand and for a line of basses is the line.
+	figured := readFigures(t, streams, bars, skipped)
+	figuredFor := figuredPlayers(t)
+	lastOf := map[string]*stave{}
+	for _, st := range staves {
+		lastOf[st.playerID] = st
+	}
+	figuresPut := false
 	for _, st := range staves {
 		p := &model.Part{
 			Name:       st.player,
@@ -602,6 +612,13 @@ func buildFlow(t *tree, flow int32, players map[string]string,
 		putMarks(p, bars, st.points, st.spans, skipped)
 		putStaffMarks(p, bars, st.repeats, st.keys)
 		putLyrics(p, bars, st.words, skipped)
+		if len(figured) > 0 && figuredFor[st.playerID] && lastOf[st.playerID] == st {
+			figuresPut = true
+			_, nowhere := putFigures(p, bars, figured)
+			if nowhere > 0 {
+				skipped["figured bass past the end of the music"] += nowhere
+			}
+		}
 		putComments(s, bars, len(s.Parts), st.comments)
 		writeAnOctaveUp(p, skipped)
 		if lost := putClefs(p, bars, st.changes); lost > 0 {
@@ -609,6 +626,11 @@ func buildFlow(t *tree, flow int32, players map[string]string,
 				"on, moved to the bar's head"] += lost
 		}
 		s.Parts = append(s.Parts, p)
+	}
+	if len(figured) > 0 && !figuresPut {
+		// Written, and shown for nobody: the project keeps the harmony
+		// and no layout prints it.
+		skipped["figured bass that no layout of the project shows"] += len(figured)
 	}
 	braceStaves(s, staves)
 	setTempo(s, bars, tempo)
@@ -1262,10 +1284,8 @@ func note(skipped map[string]int, kind string) {
 		// want the whole of the data rather than the fact that one went
 		// by.
 	case "FiguredBassEventDefinition":
-		// The figures under a continuo line. gscore has no way to write
-		// them, and they are not a marking that can be approximated:
-		// either the figures are there or the bass is unfigured.
-		skipped["figured bass"]++
+		// The figures under a continuo line, read by readFigures, which
+		// wants the whole of each rather than the fact that one went by.
 	case "DivisiEventDefinition":
 		// Where a section splits, and onto how many staves. gscore has
 		// one staff per part and no way to say that it divides.

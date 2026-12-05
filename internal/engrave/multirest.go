@@ -226,7 +226,7 @@ func bareRest(el model.Element) bool {
 		return true
 	}
 	return len(m.Articulations) == 0 && len(m.Symbols) == 0 &&
-		len(m.Texts) == 0 && len(m.Lyrics) == 0 &&
+		len(m.Texts) == 0 && len(m.Lyrics) == 0 && len(m.Figures) == 0 &&
 		m.Tuplet == nil && m.Tremolo == nil && m.Clef == nil &&
 		m.Trill == nil && m.Hairpin == nil && m.Octave == nil &&
 		m.Chord == nil && m.Grace == nil &&

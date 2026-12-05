@@ -1474,6 +1474,13 @@ type engraver struct {
 	// fixed drop, and nothing a slur does moves them.
 	wordText map[int]bool
 	wordLine map[int]bool
+
+	// figStacks and figLines are the figured bass of the staff being drawn,
+	// kept until it is finished, and figOpen the figures of each staff
+	// still held past the bar they were written in. See figures.go.
+	figStacks []figStack
+	figLines  []figLine
+	figOpen   map[int][]figHold
 	// headingTop is where the heading of the movement about to be drawn
 	// began, so that the system records its territory as starting there and
 	// the page is cut above the heading rather than below it.
@@ -4554,6 +4561,7 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		staffMark := e.marked()
 		e.staffMark, e.staffTop = staffMark, staffTop
 		e.staffX0, e.staffX1 = left, right
+		e.figStacks, e.figLines = nil, nil
 		// A new staff, so the outline kept for the last one is of no use.
 		e.staffSky, e.staffInk, e.staffMusic = nil, nil, nil
 		staffTops = append(staffTops, e.y)
@@ -4681,6 +4689,9 @@ func (e *engraver) drawSystem(parts []*model.Part, boxes [][]measureBox,
 		// Now that everything under the staff is drawn, the words go under
 		// it. See lowerLyrics.
 		e.lowerLyrics()
+		// And the figures of a figured bass, in their one row under all of
+		// it. See drawFigures.
+		e.drawFigures()
 
 		// The staff is finished, so the marks that go outside it now know
 		// what they have to clear. They are placed outwards from the staff

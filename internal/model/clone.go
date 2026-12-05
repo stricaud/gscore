@@ -232,6 +232,13 @@ func CloneMarks(m Marks) Marks {
 	if m.Lyrics != nil {
 		out.Lyrics = append([]Lyric(nil), m.Lyrics...)
 	}
+	if m.Figures != nil {
+		out.Figures = make([]FiguredBass, len(m.Figures))
+		for i, f := range m.Figures {
+			f.Figures = append([]Figure(nil), f.Figures...)
+			out.Figures[i] = f
+		}
+	}
 	if m.Texts != nil {
 		out.Texts = append([]TextMark(nil), m.Texts...)
 		// The words come with the copy; how they are set is a slice and

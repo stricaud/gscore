@@ -407,22 +407,23 @@ type marksDoc struct {
 	// time out of the bar, so they are not elements of their own and have
 	// to be written here or not at all — and not at all is what happened
 	// to every one of them until now.
-	Grace        []elemDoc   `json:"grace,omitempty"`
-	GraceSlashed bool        `json:"graceSlashed,omitempty"`
-	SlurStart    slurEnds    `json:"slurStart,omitempty"`
-	SlurStop     slurEnds    `json:"slurStop,omitempty"`
-	Tuplet       *tupletDoc  `json:"tuplet,omitempty"`
-	Stem         string      `json:"stem,omitempty"`
-	Dynamic      string      `json:"dynamic,omitempty"`
-	DynamicText  string      `json:"dynamicText,omitempty"`
-	Hairpin      *hairpinDoc `json:"hairpin,omitempty"`
-	Octave       *octaveDoc  `json:"octave,omitempty"`
-	Trill        *trillDoc   `json:"trill,omitempty"`
-	Tremolo      *tremoloDoc `json:"tremolo,omitempty"`
-	Lyrics       []lyricDoc  `json:"lyrics,omitempty"`
-	Beam         string      `json:"beam,omitempty"`
-	Chord        *chordDoc   `json:"chord,omitempty"`
-	Texts        []textDoc   `json:"texts,omitempty"`
+	Grace        []elemDoc    `json:"grace,omitempty"`
+	GraceSlashed bool         `json:"graceSlashed,omitempty"`
+	SlurStart    slurEnds     `json:"slurStart,omitempty"`
+	SlurStop     slurEnds     `json:"slurStop,omitempty"`
+	Tuplet       *tupletDoc   `json:"tuplet,omitempty"`
+	Stem         string       `json:"stem,omitempty"`
+	Dynamic      string       `json:"dynamic,omitempty"`
+	DynamicText  string       `json:"dynamicText,omitempty"`
+	Hairpin      *hairpinDoc  `json:"hairpin,omitempty"`
+	Octave       *octaveDoc   `json:"octave,omitempty"`
+	Trill        *trillDoc    `json:"trill,omitempty"`
+	Tremolo      *tremoloDoc  `json:"tremolo,omitempty"`
+	Lyrics       []lyricDoc   `json:"lyrics,omitempty"`
+	Figures      []figuresDoc `json:"figures,omitempty"`
+	Beam         string       `json:"beam,omitempty"`
+	Chord        *chordDoc    `json:"chord,omitempty"`
+	Texts        []textDoc    `json:"texts,omitempty"`
 	// Arpeggio rolls the chord, Break is the breath or pause after the
 	// note, Fingering which fingers play it, Glissando the slide to the
 	// next, Pedal the sustaining pedal, and Small draws it at cue size.
@@ -537,6 +538,21 @@ type trillDoc struct {
 	Stop  bool `json:"stop,omitempty"`
 	// Acc is the accidental written before the "tr", named as a note's is.
 	Acc string `json:"acc,omitempty"`
+}
+
+// figuresDoc is one stack of figured bass, and figureDoc a row of it.
+type figuresDoc struct {
+	After string      `json:"after,omitempty"`
+	Rows  []figureDoc `json:"rows"`
+}
+
+type figureDoc struct {
+	Number int    `json:"number,omitempty"`
+	Acc    string `json:"accidental,omitempty"`
+	After  bool   `json:"accidentalAfter,omitempty"`
+	Stroke int    `json:"stroke,omitempty"`
+	Parens bool   `json:"parens,omitempty"`
+	Hold   string `json:"hold,omitempty"`
 }
 
 type lyricDoc struct {
@@ -910,6 +926,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 		!m.TieStart && !m.TieStop && m.SlurStart == 0 && m.SlurStop == 0 &&
 		m.Stem == model.StemAuto && m.Dynamic == model.DynamicNone &&
 		m.Hairpin == nil && m.Octave == nil && len(m.Lyrics) == 0 &&
+		len(m.Figures) == 0 &&
 		m.Tremolo == nil && m.Trill == nil &&
 		m.Beam == model.BeamAuto && m.Chord == nil && len(m.Texts) == 0 &&
 		m.Arpeggio == nil && m.Break == model.NoBreath &&
@@ -1023,6 +1040,20 @@ func encodeMarks(m *model.Marks) *marksDoc {
 			Text: ly.Text, Verse: ly.Verse,
 			Syllabic: syllabicNames[ly.Syllabic], Extend: ly.Extend,
 		})
+	}
+	for _, fb := range m.Figures {
+		doc := figuresDoc{After: fromString(fb.After), Rows: []figureDoc{}}
+		for _, f := range fb.Figures {
+			row := figureDoc{
+				Number: f.Number, After: f.AccidentalAfter, Stroke: f.Stroke,
+				Parens: f.Parens, Hold: fromString(f.Hold),
+			}
+			if f.Accidental != model.NoAccidental {
+				row.Acc = accNames[f.Accidental]
+			}
+			doc.Rows = append(doc.Rows, row)
+		}
+		out.Figures = append(out.Figures, doc)
 	}
 	if m.Beam != model.BeamAuto {
 		out.Beam = m.Beam.String()
@@ -1523,6 +1554,17 @@ func decodeMarks(md *marksDoc, m *model.Marks) {
 			Align: align,
 			Runs:  spansFromDoc(t.Runs), Dashes: t.Dashes,
 		})
+	}
+	for _, doc := range md.Figures {
+		fb := model.FiguredBass{After: parseFrom(doc.After)}
+		for _, row := range doc.Rows {
+			fb.Figures = append(fb.Figures, model.Figure{
+				Number: row.Number, Accidental: accValues[row.Acc],
+				AccidentalAfter: row.After, Stroke: row.Stroke,
+				Parens: row.Parens, Hold: parseFrom(row.Hold),
+			})
+		}
+		m.Figures = append(m.Figures, fb)
 	}
 	for _, ly := range md.Lyrics {
 		verse := ly.Verse

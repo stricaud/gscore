@@ -255,10 +255,13 @@ extension Menus {
         for menu in tree {
             guard let title = menu["label"] as? String, !title.isEmpty,
                   let items = menu["items"] as? [[String: Any]] else { continue }
+            // Which menu is Help: the page says, since its name is in
+            // whatever language the page is in and "Aide" is not "Help".
+            let isHelp = (menu["id"] as? String) == "help"
+                || title.caseInsensitiveCompare("Help") == .orderedSame
             // Window goes where a Mac puts it: before Help and after
             // everything else.
-            if title.caseInsensitiveCompare("Help") == .orderedSame,
-               !placedWindow {
+            if isHelp, !placedWindow {
                 bar.addItem(windowMenu())
                 placedWindow = true
             }
@@ -267,6 +270,15 @@ extension Menus {
             fill(sub, items, target: target)
             holder.submenu = sub
             bar.addItem(holder)
+            // And the system is told so. It puts its Search field at the
+            // head of the Help menu — the one that finds an entry anywhere
+            // on the bar and points at it — and it puts it on the menu it
+            // was last told is Help. That was the skeleton's, made before
+            // the page had loaded and thrown away here, so the bar that is
+            // actually on the screen had no field at all.
+            if isHelp {
+                NSApp.helpMenu = sub
+            }
         }
         if !placedWindow {
             bar.addItem(windowMenu())

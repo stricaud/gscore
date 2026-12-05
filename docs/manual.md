@@ -691,6 +691,14 @@ between sessions: the interface language, and whether a saved `.gscore`
 carries a PDF of itself. Your soundfont choice, note colours, interface size,
 metronome and keyboard changes are remembered too.
 
+<span class="menu-path">Help → Find a command…</span> answers "where is
+it": type a word and every menu entry that has to do with it is listed with
+the menu it is in — one word is often several commands, and which one is
+wanted depends on what you are about to do. Choose one and its menu opens
+with a ring round the entry. In the Mac application the menu bar is the
+system's, and so is this: the Search field at the head of the Help menu
+finds an entry anywhere on the bar and points at it.
+
 <span class="menu-path">Help → Keyboard shortcuts</span> lists every binding
 and lets you change any of them: click Change and press the keys you would
 rather use. Only your changes are stored, so the defaults can improve under

@@ -438,6 +438,7 @@ const MENU_DRAWINGS = {
     '<path d="M17 13.4c2.2-2.2 5.2-1 4.2 1.6-.7 1.8-2.7 3-4.2 4.5"/>',
 
   // A first score: a page with its first note on it and a star, for new.
+  "find-command": '<circle cx="10.5" cy="10.5" r="5.5"/><path d="M14.6 14.6L20 20"/>',
   "first-score": '<path d="M5 3.5h9.5L19 8v12.5H5z"/><path d="M14.5 3.5V8H19" opacity=".6"/>' +
     '<circle cx="10.3" cy="16.2" r="1.8" fill="currentColor" stroke="none"/>' +
     '<path d="M12.2 16.2V10.5"/>',

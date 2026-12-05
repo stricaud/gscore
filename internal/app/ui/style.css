@@ -2746,6 +2746,47 @@ dialog.wide { max-width: 640px; }
    window is a page of six rows rather than a scroll of thirty-four. The
    page behind it is redrawn as each number is changed, which is why the
    window stays narrow enough to leave music visible. */
+/* ---- finding a command ---- */
+
+#findcmd { width: min(560px, 92vw); }
+#findcmd input[type="search"] {
+  width: 100%;
+  font: inherit;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: #111;
+}
+#findcmd-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+/* The name, then where it is, then its key at the far end: read down the
+   names, and across for the one that is meant. */
+.findcmd-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.findcmd-row:hover, .findcmd-row.on { background: var(--accent-soft); }
+.findcmd-row b { font-weight: 600; }
+.findcmd-where { color: var(--muted); font-size: calc(11px * var(--ui-scale)); }
+#findcmd-none { margin: 10px 0 0; }
+
 /* The profile, in a line over the measurements it sets. */
 #engraving-profile {
   display: flex;

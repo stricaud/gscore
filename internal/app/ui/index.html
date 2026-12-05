@@ -808,6 +808,11 @@
     <div class="menu-items">
       <!-- The guide somebody new is met with, for whoever closed it, or
            wants it again. See firstscore.js. -->
+      <!-- Where is it? A word typed, every entry that has to do with it,
+           and the one chosen ringed in its menu. Not on the Mac
+           application's menu, where the system's own Help field does
+           this for its own menus: see app-find.js. -->
+      <button data-action="find-command" data-page-menus><span>Find a command…</span></button>
       <button data-action="first-score"><span>Write your first score…</span></button>
       <hr>
       <button data-action="shortcuts"><span>Keyboard shortcuts</span></button>
@@ -1896,6 +1901,23 @@
      here is written in the markup: the list comes from the engraver, so a
      measurement added there shows up in this window without anybody having
      to remember to add it twice. -->
+<!-- Finding a command: a line to type in, and every menu entry that has
+     to do with what was typed, each with the menu it is in. Choosing one
+     closes this and shows where it is. See app-find.js. -->
+<dialog id="findcmd">
+  <h2>Find a command</h2>
+  <p class="small">Type what you are looking for. Every menu entry that has
+     to do with it is listed with where it is; choose one to be shown it in
+     its menu.</p>
+  <input type="search" id="findcmd-input" autocomplete="off" spellcheck="false"
+         placeholder="repeat, lyrics, transpose…">
+  <ol id="findcmd-list"></ol>
+  <p class="small" id="findcmd-none" hidden>Nothing on the menus goes by that.</p>
+  <div class="ask-buttons">
+    <button id="findcmd-close" type="button">Close</button>
+  </div>
+</dialog>
+
 <dialog id="engraving" class="wide">
   <h2>Engraving</h2>
   <p class="small" id="engraving-whose">What this score is engraved by, in
@@ -3045,6 +3067,7 @@
 <script src="app-analysis.js"></script>
 <script src="app-typing.js"></script>
 <script src="app-console.js"></script>
+<script src="app-find.js"></script>
 <script src="app-listen.js"></script>
 <script src="firstscore.js"></script>
 </body>

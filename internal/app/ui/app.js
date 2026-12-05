@@ -30,6 +30,7 @@
  *   app-analysis.js      the analysis windows: harmonics, range, keys, shape, voice leading, spacing, rhythm, melody
  *   app-typing.js        typing music in
  *   app-console.js       the script console
+ *   app-find.js          finding a command: Help ▸ Find a command…
  *   app-listen.js        listening, and the editor starting
  *
  * They are plain scripts and not modules: everything declared at the top of
@@ -1634,6 +1635,7 @@ async function action(name) {
     case "acc-flat": await setAccidental("flat", "Flat"); break;
     case "shortcuts": await shortcutsDialog(); break;
     case "first-score": firstScoreStart(); break;
+    case "find-command": await findCommandDialog(); break;
     case "acc-natural": await setAccidental("natural", "Natural"); break;
     case "acc-dsharp": await setAccidental("double sharp", "Double sharp"); break;
     case "acc-dflat": await setAccidental("double flat", "Double flat"); break;

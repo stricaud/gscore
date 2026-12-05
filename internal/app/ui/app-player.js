@@ -314,6 +314,9 @@ async function main() {
         // be done, not two that disagree.
         if (node.hidden) return [];
         if (node.tagName !== "BUTTON" || !node.dataset.action) return [];
+        // And what is only for menus the page draws: the application has
+        // the system's own way of finding a menu entry.
+        if (node.dataset.pageMenus !== undefined && nativeApplication()) return [];
         return [{
           kind: "item",
           label: (node.querySelector("span")?.textContent || "").trim(),
@@ -330,6 +333,9 @@ async function main() {
       });
 
     return Array.from(document.querySelectorAll("#menubar .menu")).map((m) => ({
+      // Which menu it is, whatever language its name is in: the
+      // application has to know Help when it sees it.
+      id: m.dataset.menu || "",
       label: (m.querySelector(".menu-title")?.textContent || "").trim(),
       items: read(m.querySelector(".menu-items")),
     }));

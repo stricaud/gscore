@@ -431,3 +431,34 @@ func TestWhatWasLeftOutIsNotHiddenByWhatWasMisread(t *testing.T) {
 		t.Errorf("said at length: %q", got)
 	}
 }
+
+func TestACrashOnWindowsSaysWhatItWasAndWhere(t *testing.T) {
+	if why := crashCode(0xC0000005); !strings.Contains(why, "Visual C++") {
+		t.Errorf("an access violation is explained as %q", why)
+	}
+	if crashCode(1) != "" {
+		t.Error("an ordinary failure is taken for a crash")
+	}
+	// What Python writes as it dies, faulthandler being on: the innermost
+	// frame first. The frames are what name the library.
+	said := strings.Join([]string{
+		"Merging 1 files: ['page-01.pdf']",
+		"Windows fatal exception: access violation",
+		"",
+		"Current thread 0x00001a2c (most recent call first):",
+		`  File "C:\\homr\\python\\Lib\\site-packages\\pypdfium2\\_helpers\\page.py", line 412 in render`,
+		`  File "C:\\homr\\python\\Lib\\site-packages\\homr\\pdf_utils.py", line 23 in render_pdf_to_image`,
+		`  File "C:\\homr\\python\\Lib\\site-packages\\homr\\main.py", line 540 in main`,
+		`  File "C:\\homr\\gscore_homr.py", line 196 in <module>`,
+		`  File "<frozen runpy>", line 88 in _run_code`,
+	}, "\n")
+	got := crashSite(said)
+	for _, want := range []string{"access violation", "pypdfium2", "pdf_utils.py"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the crash is reported as %q, without %q", got, want)
+		}
+	}
+	if strings.Contains(got, "Merging") || strings.Contains(got, "runpy") {
+		t.Errorf("the report carries more than the crash: %q", got)
+	}
+}

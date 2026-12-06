@@ -33,11 +33,21 @@
 #      piece twice. Where the lower part of a page is the upper part again,
 #      ink for ink, only the upper copy is read, and that is said too.
 
+import faulthandler
 import os
 import sys
 import xml.etree.ElementTree as ET
 
-import cv2
+# Before anything with native code in it is loaded: a crash in one of those
+# libraries — the ONNX runtime, OpenCV, the PDF renderer — kills the process
+# without a word, and on Windows all gscore had to show for it was "exit
+# status 0xc0000005". With this the Python stack at the moment of the crash
+# is written to stderr, which says which of them it was. (The environment
+# variable would do the same, but the interpreter is started with -I, which
+# ignores it.)
+faulthandler.enable()
+
+import cv2  # noqa: E402
 import numpy as np
 
 import homr.main as homr_main

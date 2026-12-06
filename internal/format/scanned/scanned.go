@@ -268,6 +268,9 @@ func ImportNamedWith(ctx context.Context, eng Engine, paths, names []string, rep
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("scanned: the page reader was stopped before it finished")
 		}
+		if why := crashOf(err); why != "" {
+			return nil, fmt.Errorf("scanned: the page reader crashed (%w): %s%s", err, why, crashSite(said.String()))
+		}
 		return nil, fmt.Errorf("scanned: the page reader failed: %w%s", err, tail(said.String()))
 	}
 
@@ -425,6 +428,77 @@ func pageName(file string, names []string) string {
 		return name
 	}
 	return fmt.Sprintf("page %d of %s", page+1, name)
+}
+
+// crashOf says what a Windows crash code means, for an exit that was one,
+// and what usually mends it. Empty for an ordinary exit.
+//
+// A process Windows stops for doing something it may not is given the
+// exception's code as its exit status, and that is all anybody is told:
+// "exit status 0xc0000005" was the whole of the message. The reader is
+// Python with native libraries under it — the ONNX runtime, OpenCV, pdfium
+// for PDFs — and on one Windows machine and not another, the commonest cause
+// of the first of these is a Microsoft Visual C++ runtime older than the
+// one those libraries were built against.
+func crashOf(err error) string {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return ""
+	}
+	return crashCode(uint32(exit.ExitCode()))
+}
+
+// crashCode is crashOf for the code itself.
+func crashCode(code uint32) string {
+	switch code {
+	case 0xC0000005:
+		return "one of its libraries read memory it had no right to. On a Windows " +
+			"computer where the reader works elsewhere, this is most often an " +
+			"out-of-date Microsoft Visual C++ Redistributable: installing the " +
+			"current one, https://aka.ms/vs/17/release/vc_redist.x64.exe, and " +
+			"trying again usually mends it"
+	case 0xC000001D:
+		return "this processor lacks an instruction the reader's libraries use " +
+			"(AVX, most likely); it needs a newer computer"
+	case 0xC0000135:
+		return "a library it needs is missing from this computer; installing the " +
+			"current Microsoft Visual C++ Redistributable, " +
+			"https://aka.ms/vs/17/release/vc_redist.x64.exe, usually provides it"
+	case 0xC0000409:
+		return "one of its libraries stopped itself on finding its memory damaged"
+	case 0xC00000FD:
+		return "it ran out of stack"
+	}
+	return ""
+}
+
+// crashSite is where in the reader a crash happened, from the stack Python
+// writes as it dies (see gscore_homr.py, which asks for it): the fatal
+// error's own line and the innermost frames, which name the library. What
+// the reader said before it is of no use then. Without a stack it is the
+// tail, as for any other failure.
+func crashSite(said string) string {
+	lines := strings.Split(said, "\n")
+	for i, l := range lines {
+		l = strings.TrimSpace(l)
+		if !strings.HasPrefix(l, "Windows fatal exception") && !strings.HasPrefix(l, "Fatal Python error") {
+			continue
+		}
+		out := []string{l}
+		frames := 0
+		for _, f := range lines[i+1:] {
+			f = strings.TrimSpace(f)
+			if !strings.HasPrefix(f, "File ") {
+				continue
+			}
+			out = append(out, f)
+			if frames++; frames == 4 {
+				break
+			}
+		}
+		return "\n" + strings.Join(out, "\n")
+	}
+	return tail(said)
 }
 
 // tail is the last few lines of what the reader said, for an error message:

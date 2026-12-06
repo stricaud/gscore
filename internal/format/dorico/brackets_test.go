@@ -216,3 +216,38 @@ func TestTheStavesComeInTheOrderTheScoreHasItsPlayers(t *testing.T) {
 		t.Errorf("the staves are %s, want %s", strings.Join(got, ", "), want)
 	}
 }
+
+func TestThePlayerGroupsSayTheOrderWhereTheyAreKept(t *testing.T) {
+	// The Nachtlied, cut down: the project's list has the soprano, then the
+	// violin, then the alto added later; the outermost group has the two
+	// voices together over the violin. A player the group leaves out still
+	// comes after the ones it names, in the list's order.
+	e := newEnc()
+	var list []int32
+	for _, id := range []string{"14", "15", "20", "30"} {
+		list = append(list, e.node("scorePlayer", e.leaf("playerID", id)))
+	}
+	root := e.node("kScore",
+		e.list("scorePlayers", list...),
+		e.node("scorePlayerGroups", e.node("array",
+			e.node("scorePlayerGroup",
+				e.leaf("groupID", "3"), e.leaf("playerIDs", "15")),
+			e.node("scorePlayerGroup",
+				e.leaf("groupID", "-1"), e.leaf("playerIDs", "14,20,15")))))
+	tr, err := decodeDTN(e.bytes(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	staves := []*stave{
+		{playerID: "14", player: "Soprano"}, {playerID: "15", player: "Violin I"},
+		{playerID: "30", player: "Piano"}, {playerID: "20", player: "Alto"},
+	}
+	inScoreOrder(tr, staves)
+	var got []string
+	for _, st := range staves {
+		got = append(got, st.player)
+	}
+	if want := "Soprano, Alto, Violin I, Piano"; strings.Join(got, ", ") != want {
+		t.Errorf("the staves are %s, want %s", strings.Join(got, ", "), want)
+	}
+}

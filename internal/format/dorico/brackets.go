@@ -238,12 +238,37 @@ func putBrackets(s *model.Score, staves []*stave, b *bracketing) {
 }
 
 // scoreOrder is where each player comes in the score, by its id: the order
-// of the project's own list of players, which is the order of the staves
-// down the page.
+// of the staves down the page.
+//
+// That is the project's player groups, where it has them. The outermost of
+// them — the one with no group of its own, numbered -1 — lists every player
+// in the order Setup shows and the score draws, and the project's list of
+// players is only the order they were added in, moved about a little. The
+// Nachtlied's choir came after the double basses in that list, its altos
+// and tenors split from the sopranos by the whole string section, while
+// the group and Dorico's own page have the four voices together over the
+// strings. Players the group does not name keep the project's list's order,
+// after the ones it does.
 func scoreOrder(t *tree) map[string]int {
 	out := map[string]int{}
+	for _, g := range t.every("scorePlayerGroup") {
+		if t.str(g, "groupID") != "-1" {
+			continue
+		}
+		for _, id := range splitIDs(t.str(g, "playerIDs")) {
+			if _, seen := out[id]; !seen {
+				out[id] = len(out)
+			}
+		}
+		break
+	}
+	listed := len(out)
 	for i, p := range t.list(0, "scorePlayers") {
-		out[t.str(p, "playerID")] = i
+		if id := t.str(p, "playerID"); id != "" {
+			if _, seen := out[id]; !seen {
+				out[id] = listed + i
+			}
+		}
 	}
 	return out
 }

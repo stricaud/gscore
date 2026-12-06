@@ -685,6 +685,15 @@ type Part struct {
 	// nothing about the music is changed by looking away from it.
 	Hidden bool
 
+	// Divisi says this staff is where a section divides: the first violins
+	// playing two lines for a few bars, the second of them written on a
+	// staff of its own, under the first. It is drawn on the systems where
+	// it has something to play and left off the others, where the section
+	// is together on its own staff again — which is how a divided section
+	// is printed, and what keeps a score from carrying a staff of rests
+	// under the violins from end to end for the sake of three bars.
+	Divisi bool `json:",omitempty"`
+
 	// StaffLines is how many lines the staff is ruled with, where it is not
 	// the usual five. Zero means five.
 	//

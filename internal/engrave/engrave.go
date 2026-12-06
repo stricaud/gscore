@@ -2462,7 +2462,14 @@ func (e *engraver) layout() {
 		}
 		end := start + n
 		last := end >= maxMeasures
-		e.drawSystem(parts, boxes, widths, least, start, end, prefix+carried, carried, indent, last, forced)
+		// The staves this system draws, which are all of them less a
+		// divided section's own where it is not divided here — and the
+		// score's numbering of them for just this system, since that is
+		// what everything drawing them asks.
+		drawn, drawnBoxes, numbers := systemStaves(parts, boxes, origin, start, end)
+		e.origin = numbers
+		e.drawSystem(drawn, drawnBoxes, widths, least, start, end, prefix+carried, carried, indent, last, forced)
+		e.origin = origin
 		if last {
 			// The gap belongs between systems, not after the final one.
 			// Leaving it there pads every score with empty space, which is
@@ -2471,6 +2478,61 @@ func (e *engraver) layout() {
 		}
 		start = end
 	}
+}
+
+// systemStaves picks out the staves one system draws, with their measured
+// bars and their numbers in the score.
+//
+// Every staff drawn anywhere is drawn on every system, except a divided
+// section's own (see model.Part.Divisi): that one is on the systems where
+// it has something to play, and left off the others. The Nachtlied's first
+// violins divide for three bars in a piece of two hundred and twenty-seven;
+// drawn everywhere, the second half of them was a staff of rests on every
+// page. A system is never left with no staff at all.
+func systemStaves(parts []*model.Part, boxes [][]measureBox, origin []int,
+	start, end int) ([]*model.Part, [][]measureBox, []int) {
+
+	keep := func(p *model.Part) bool {
+		return !p.Divisi || playsIn(p, start, end)
+	}
+	all := true
+	for _, p := range parts {
+		if !keep(p) {
+			all = false
+			break
+		}
+	}
+	if all {
+		return parts, boxes, origin
+	}
+	var drawn []*model.Part
+	var drawnBoxes [][]measureBox
+	var numbers []int
+	for i, p := range parts {
+		if keep(p) {
+			drawn = append(drawn, p)
+			drawnBoxes = append(drawnBoxes, boxes[i])
+			numbers = append(numbers, origin[i])
+		}
+	}
+	if len(drawn) == 0 {
+		return parts, boxes, origin
+	}
+	return drawn, drawnBoxes, numbers
+}
+
+// playsIn says whether a staff has anything but rests in bars [start, end).
+func playsIn(p *model.Part, start, end int) bool {
+	for mi := start; mi < end && mi < len(p.Measures); mi++ {
+		for _, v := range p.Measures[mi].Voices {
+			for _, el := range v.Elements {
+				if _, rest := el.(*model.Rest); !rest {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // breakAt returns how many measures fit on one system.

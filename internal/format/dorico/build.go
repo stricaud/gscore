@@ -156,6 +156,10 @@ type stave struct {
 	cues      []cue
 	comments  []comment
 	voices    []string // the voice streams that write on it
+
+	// divisi is a staff a section divides onto, and divided the staff of a
+	// section that has one: see flowStaves and model.Part.Divisi.
+	divisi, divided bool
 }
 
 // bar is one measure of the flow: where it starts, how long it is, and what
@@ -536,7 +540,7 @@ func buildFlow(t *tree, flow int32, players map[string]string,
 				continue
 			}
 			sortEvents(evs)
-			ls := lanes(evs)
+			ls := lanes(evs, slurs)
 			for _, lane := range ls {
 				markTuplets(lane, tups)
 			}
@@ -587,6 +591,7 @@ func buildFlow(t *tree, flow int32, players map[string]string,
 			Sound:      st.sound,
 			Clef:       st.clef,
 			StaffLines: st.lines,
+			Divisi:     st.divisi,
 			Key:        model.KeySignature{},
 			Time:       model.TimeSignature{Beats: 4, BeatValue: 4},
 		}
@@ -612,9 +617,15 @@ func buildFlow(t *tree, flow int32, players map[string]string,
 			skipped["what "+st.player+" plays"]++
 		}
 		// Every voice that writes on this staff, laid into the bars.
+		// And which of Dorico's voices each of them came from: see
+		// mergeLanes.
 		var voices [][]group
-		for _, v := range st.voices {
+		var from []int
+		for i, v := range st.voices {
 			voices = append(voices, music[v]...)
+			for range music[v] {
+				from = append(from, i)
+			}
 		}
 		// The octave lines, before the music is laid into bars.
 		//
@@ -625,7 +636,7 @@ func buildFlow(t *tree, flow int32, players map[string]string,
 		// right. Written at sounding pitch with the bracket over it, the
 		// page says to play it an octave higher still.
 		putOctaves(voices, st.spans)
-		p.Measures = layOut(voices, bars)
+		p.Measures = layOut(voices, from, bars)
 		attach(p, bars, st.dynamics, st.swells)
 		putMarks(p, bars, st.points, st.spans, skipped)
 		putStaffMarks(p, bars, st.repeats, st.keys)
@@ -786,6 +797,12 @@ func flowStaves(t *tree, flow int32, players map[string]string,
 				called = apiece[nth]
 			}
 			here := map[string]*stave{}
+			// The staff each place in the instrument was given first. A
+			// second staff at a place already taken, and not an ossia, is
+			// where the section divides: Dorico adds it to the instrument
+			// when somebody writes a divisi, and draws it only while the
+			// division lasts.
+			firstAt := map[string]*stave{}
 			for _, ss := range t.list(fpi, "staveStreamInfos") {
 				st := &stave{
 					instrument: t.str(ss, "instrumentID"),
@@ -814,6 +831,14 @@ func flowStaves(t *tree, flow int32, players map[string]string,
 				}
 				if st.instrument == "" {
 					st.instrument = inst
+				}
+				place := t.str(ss, "nthStaveInInstrument")
+				if o := t.str(ss, "ossia"); place != "" && (o == "" || o == "kNone") {
+					if whole := firstAt[place]; whole != nil {
+						st.divisi, whole.divided = true, true
+					} else {
+						firstAt[place] = st
+					}
 				}
 				here[st.stave] = st
 				out = append(out, st)
@@ -1309,8 +1334,9 @@ func note(skipped map[string]int, kind string) {
 		// The figures under a continuo line, read by readFigures, which
 		// wants the whole of each rather than the fact that one went by.
 	case "DivisiEventDefinition":
-		// Where a section splits, and onto how many staves. gscore has
-		// one staff per part and no way to say that it divides.
+		// Where a section splits, and onto how many staves. Dorico writes
+		// it on the section's staff, where readClefs reads it; met
+		// anywhere else it is one nobody has seen, and is said.
 		skipped["divisi"]++
 	case "BracketAndBarlineChangeEventDefinition":
 		// The bracketing somebody gave the score by hand, read by
@@ -1592,6 +1618,17 @@ func readClefs(t *tree, streams *streams, staves []*stave, bars []bar,
 					}
 					st.spans = append(st.spans, spanMark{
 						at: at.add(p.at), dur: d, kind: "pedal"})
+					continue
+				case "DivisiEventDefinition":
+					// Where the section divides, and where it comes back
+					// together. Its second line is on a staff of its own,
+					// read like any other, which is drawn only where it
+					// has something to play: the division is in where the
+					// notes are. A divisi with no staff to divide onto is
+					// one gscore did not find, and is said.
+					if !st.divided {
+						skipped["divisi"]++
+					}
 					continue
 				case "BarDivisionEventDefinition":
 					// What this staff is counted in. Dorico writes one of
@@ -1917,7 +1954,16 @@ func markTuplets(groups []group, tups []tuplet) {
 // last note has finished, and a new lane is opened when none has. Notes
 // that genuinely sound together as a chord are gathered first, so that a
 // chord stays one element and only a real overlap makes a second voice.
-func lanes(evs []event) [][]group {
+//
+// Where more than one lane is free, a note a slur leads into goes on in the
+// lane of the note that slur leaves. A gscore slur runs within one voice,
+// and the first free lane is not always that one: the rehearsal piano of
+// Schumann's Nachtlied holds two notes over the barline while a third is
+// struck, slurs that one into the chord on the next beat, and the chord
+// fell into the first lane — the held note's — leaving the phrase with one
+// note in each voice and no curve drawn. See also mergeLanes, which puts
+// the lanes back together in the bars where they do not need to be apart.
+func lanes(evs []event, slurs []slur) [][]group {
 	var groups []group
 	for i := 0; i < len(evs); {
 		j, g := i, group{at: evs[i].at, dur: evs[i].dur, rest: evs[i].rest}
@@ -1949,6 +1995,14 @@ func lanes(evs []event) [][]group {
 				break
 			}
 		}
+		if put >= 0 && !g.rest && !slurredOn(out[put][len(out[put])-1], g, groups, slurs) {
+			for i := put + 1; i < len(out); i++ {
+				if ends[i].cmp(g.at) <= 0 && slurredOn(out[i][len(out[i])-1], g, groups, slurs) {
+					put = i
+					break
+				}
+			}
+		}
 		if put < 0 {
 			out = append(out, nil)
 			ends = append(ends, rat{0, 1})
@@ -1958,6 +2012,36 @@ func lanes(evs []event) [][]group {
 		ends[put] = g.at.add(g.dur)
 	}
 	return out
+}
+
+// slurredOn is whether a slur joins one note to the next and nothing else:
+// it starts where the first begins, stops where the second does, and no
+// other note of the voice begins in between.
+//
+// Nothing looser will do. A slur that only passes over the note — held into
+// the phrase from earlier — says nothing about which line the phrase is, nor
+// does one that goes on past the next note, nor a phrase in another line
+// that happens to begin at the same moment: in Clair de lune a held F
+// slurred on to the next bar drew the inner chord under it out of the
+// melody's voice, and in the Nachtlied a run in the bass, starting on the
+// beat with an octave held above it, gave its last note to the octave.
+func slurredOn(from, to group, all []group, slurs []slur) bool {
+	if from.rest || len(from.pitches) == 0 {
+		return false
+	}
+next:
+	for _, sl := range slurs {
+		if sl.at.cmp(from.at) != 0 || sl.at.add(sl.dur).cmp(to.at) != 0 {
+			continue
+		}
+		for _, g := range all {
+			if !g.rest && from.at.less(g.at) && g.at.less(to.at) {
+				continue next
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // markSlurs hangs a voice's phrase marks on its notes.
@@ -2153,7 +2237,10 @@ func markArpeggios(lanes [][]group, arps []arpeggio, skipped map[string]int) {
 // against the grid of barlines, the gaps between its notes are filled with
 // rests, and anything that runs over a barline is split and tied, because a
 // note cannot be drawn across one.
-func layOut(voices [][]group, bars []bar) []*model.Measure {
+//
+// from says which of Dorico's voices each of these came from, since one of
+// Dorico's may have become several here: see lanes and mergeLanes.
+func layOut(voices [][]group, from []int, bars []bar) []*model.Measure {
 	out := make([]*model.Measure, 0, len(bars))
 	for i := range bars {
 		m := &model.Measure{}
@@ -2176,10 +2263,26 @@ func layOut(voices [][]group, bars []bar) []*model.Measure {
 		// chords. Dorico's own engraving has none of them: a voice is on
 		// the page where it is playing and nowhere else.
 		var said [][]model.Element
-		for _, v := range voices {
+		var whose []int
+		for j, v := range voices {
 			els := fill(v, bars[i])
-			if sounds(els) {
+			if !sounds(els) {
+				continue
+			}
+			// Into a lane of the same Dorico voice that has room for it.
+			merged := false
+			for k := range said {
+				if whose[k] != from[j] {
+					continue
+				}
+				if both, ok := mergeLanes(said[k], els, bars[i]); ok {
+					said[k], merged = both, true
+					break
+				}
+			}
+			if !merged {
 				said = append(said, els)
+				whose = append(whose, from[j])
 			}
 		}
 		// A voice alone on the staff accounts for the whole bar, and one
@@ -2214,6 +2317,166 @@ func layOut(voices [][]group, bars []bar) []*model.Measure {
 		out = append(out, m)
 	}
 	return out
+}
+
+// mergeLanes puts two lanes of one Dorico voice back together for a bar,
+// where the bar has room for them both in one.
+//
+// lanes deals a voice whose notes overlap into as many lines as the overlap
+// needs, and does it once for the whole flow — so a bass held over the
+// barline in bar 18 of the Nachtlied's rehearsal piano made three voices of
+// the left hand from end to end. Dorico's page has one voice there: by bar 19
+// the held notes and the new one are all struck together and last a minim,
+// which is a chord, and the bar after is a chord, a crotchet rest and
+// another chord. Read as three voices, the slur over bar 19 ran from one of
+// them into another and was never drawn, and the rest in bar 20 was hidden
+// with the rest of the silence a shared staff does not print.
+//
+// So in each bar a lane joins another wherever its notes either fall in
+// that one's silences or are struck and released with that one's notes,
+// which then become one chord. Anything else — notes overlapping that begin
+// or end apart, a tuplet, two runs of grace notes — keeps the lanes apart,
+// since that is what they were made for. The silences are written again
+// for the line that results, as hidden spacing: whether they are printed
+// is decided afterwards, as for any other voice.
+func mergeLanes(a, b []model.Element, br bar) ([]model.Element, bool) {
+	type item struct {
+		at, end rat
+		el      model.Element
+	}
+	// What a lane says in the bar, and where: everything but the silence
+	// fill put in.
+	said := func(els []model.Element) ([]item, bool) {
+		var out []item
+		at := rat{0, 1}
+		for _, el := range els {
+			end := at.add(ratOf(el.Duration()))
+			if mk := marksOf(el); mk == nil || mk.Tuplet != nil {
+				return nil, false
+			}
+			if r, quiet := el.(*model.Rest); !quiet || !r.Hidden {
+				out = append(out, item{at, end, el})
+			}
+			at = end
+		}
+		return out, true
+	}
+	in, ok := said(a)
+	if !ok {
+		return nil, false
+	}
+	more, ok := said(b)
+	if !ok {
+		return nil, false
+	}
+	out := append([]item(nil), in...)
+	for _, y := range more {
+		joined := false
+		for k, x := range out {
+			if !x.at.less(y.end) || !y.at.less(x.end) {
+				continue
+			}
+			if x.at.cmp(y.at) != 0 || x.end.cmp(y.end) != 0 {
+				return nil, false
+			}
+			c, ok := chordOf(x.el, y.el)
+			if !ok {
+				return nil, false
+			}
+			out[k].el, joined = c, true
+			break
+		}
+		if !joined {
+			out = append(out, y)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].at.less(out[j].at) })
+
+	beat := beatOf(br.inTime)
+	var els []model.Element
+	at := rat{0, 1}
+	for _, x := range out {
+		if at.less(x.at) {
+			els = append(els, rests(x.at.sub(at), nil, at.dur(), beat, true)...)
+		}
+		els = append(els, x.el)
+		at = x.end
+	}
+	if at.less(br.length) {
+		els = append(els, rests(br.length.sub(at), nil, at.dur(), beat, true)...)
+	}
+	return els, true
+}
+
+// chordOf is two notes or chords struck together, as one chord.
+//
+// Each notehead keeps its own tie, because the two need not agree: in the
+// Nachtlied two of the three notes are tied over from the bar before and the
+// third is struck new. What was said of the whole of either — a slur, an
+// accent, a roll — is said of the whole of the chord.
+func chordOf(x, y model.Element) (model.Element, bool) {
+	heads := func(el model.Element) ([]*model.Note, *model.Marks) {
+		switch e := el.(type) {
+		case *model.Note:
+			n := *e
+			n.Marks = model.Marks{TieStart: e.TieStart, TieStop: e.TieStop}
+			return []*model.Note{&n}, &e.Marks
+		case *model.Chord:
+			var out []*model.Note
+			for _, src := range e.Notes {
+				n := *src
+				n.TieStart = n.TieStart || e.TieStart
+				n.TieStop = n.TieStop || e.TieStop
+				out = append(out, &n)
+			}
+			return out, &e.Marks
+		}
+		return nil, nil
+	}
+	nx, mx := heads(x)
+	ny, my := heads(y)
+	if mx == nil || my == nil {
+		return nil, false
+	}
+	if mx.Grace != nil && my.Grace != nil {
+		return nil, false
+	}
+	ch := &model.Chord{Dur: x.Duration(), Marks: *mx}
+	ch.TieStart, ch.TieStop = false, false
+	ch.Articulations = append([]model.Articulation(nil), mx.Articulations...)
+	for _, a := range my.Articulations {
+		if !hasArticulation(ch.Articulations, a) {
+			ch.Articulations = append(ch.Articulations, a)
+		}
+	}
+	ch.SlurStart += my.SlurStart
+	ch.SlurStop += my.SlurStop
+	if ch.Arpeggio == nil {
+		ch.Arpeggio = my.Arpeggio
+	}
+	if ch.Grace == nil {
+		ch.Grace = my.Grace
+	}
+	// The same note in both is one notehead, held if either was.
+	ch.Notes = nx
+	for _, n := range ny {
+		same := false
+		for _, m := range ch.Notes {
+			if m.Pitch == n.Pitch {
+				m.TieStart = m.TieStart || n.TieStart
+				m.TieStop = m.TieStop || n.TieStop
+				same = true
+				break
+			}
+		}
+		if !same {
+			ch.Notes = append(ch.Notes, n)
+		}
+	}
+	sort.SliceStable(ch.Notes, func(i, j int) bool {
+		return ch.Notes[i].Pitch.MIDI() < ch.Notes[j].Pitch.MIDI()
+	})
+	return ch, true
 }
 
 // braceStaves joins the staves of one instrument with a brace.

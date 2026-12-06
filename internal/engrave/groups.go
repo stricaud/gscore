@@ -214,9 +214,8 @@ func (e *engraver) bracedStaves() map[int]bool {
 		if g.Symbol != model.GroupBrace {
 			continue
 		}
-		fi, ok1 := e.drawnAt(g.First)
-		li, ok2 := e.drawnAt(g.Last)
-		if !ok1 || !ok2 || li <= fi {
+		fi, li, ok := e.groupAt(g)
+		if !ok || li <= fi {
 			continue
 		}
 		for i := fi; i <= li; i++ {
@@ -362,9 +361,8 @@ func (e *engraver) drawGroups(parts []*model.Part, left float64, tops []float64,
 		// A group names staves by their number in the score, and the ones
 		// drawn are only those not hidden. Hiding the lower half of a piano
 		// should not leave its brace reaching into the staff below.
-		fi, ok1 := e.drawnAt(g.First)
-		li, ok2 := e.drawnAt(g.Last)
-		if !ok1 || !ok2 || li <= fi || li >= len(tops) {
+		fi, li, ok := e.groupAt(g)
+		if !ok || li <= fi || li >= len(tops) {
 			continue
 		}
 		top := tops[fi]
@@ -395,9 +393,8 @@ func (e *engraver) drawGroups(parts []*model.Part, left float64, tops []float64,
 			if g.Name == "" {
 				continue
 			}
-			fi, ok1 := e.drawnAt(g.First)
-			li, ok2 := e.drawnAt(g.Last)
-			if !ok1 || !ok2 || li <= fi || li >= len(tops) {
+			fi, li, ok := e.groupAt(g)
+			if !ok || li <= fi || li >= len(tops) {
 				continue
 			}
 			label := g.Name
@@ -423,9 +420,11 @@ func (e *engraver) drawGroups(parts []*model.Part, left float64, tops []float64,
 		if g.Name == "" {
 			continue
 		}
-		fi, ok1 := e.drawnAt(g.First)
-		li, ok2 := e.drawnAt(g.Last)
-		if !ok1 || !ok2 {
+		// Only where the group's name is drawn, which is over two staves
+		// or more: a divided section's brace on a system where the section
+		// is together comes down to the one staff, and draws nothing.
+		fi, li, ok := e.groupAt(g)
+		if !ok || li <= fi {
 			continue
 		}
 		for i := fi; i <= li && i < len(tops); i++ {
@@ -468,9 +467,8 @@ func (e *engraver) drawGroupBarlines(parts []*model.Part, x float64,
 		if !g.Barlines {
 			continue
 		}
-		fi, ok1 := e.drawnAt(g.First)
-		li, ok2 := e.drawnAt(g.Last)
-		if !ok1 || !ok2 || li <= fi || li >= len(tops) {
+		fi, li, ok := e.groupAt(g)
+		if !ok || li <= fi || li >= len(tops) {
 			continue
 		}
 		if full {
@@ -1243,6 +1241,40 @@ func (e *engraver) drawnAt(staff int) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// groupAt is where a group's first and last staves are among the ones this
+// system draws.
+//
+// A divided section's own staff is left off the systems where the section
+// is not divided (see model.Part.Divisi), and a group ending on one ends,
+// on those systems, at the nearest staff of it still drawn: the strings'
+// bracket does not vanish because its last staff is a divisi with nothing
+// to play. The brace joining a divided section's two staves comes down to
+// one staff by the same step, and is not drawn — which is right, since
+// there is nothing divided to join. A staff the user hid is another
+// matter: the group stops being drawn, as it always has.
+func (e *engraver) groupAt(g model.StaffGroup) (fi, li int, ok bool) {
+	gone := func(n int) bool {
+		return n >= 0 && n < len(e.score.Parts) && e.score.Parts[n].Divisi &&
+			!e.score.Parts[n].Hidden
+	}
+	first, last := g.First, g.Last
+	for first < last && gone(first) {
+		if _, drawn := e.drawnAt(first); drawn {
+			break
+		}
+		first++
+	}
+	for last > first && gone(last) {
+		if _, drawn := e.drawnAt(last); drawn {
+			break
+		}
+		last--
+	}
+	fi, ok1 := e.drawnAt(first)
+	li, ok2 := e.drawnAt(last)
+	return fi, li, ok1 && ok2
 }
 
 const (

@@ -259,8 +259,11 @@ type partDoc struct {
 	Transpose *transposeDoc `json:"transpose,omitempty"`
 	// StaffLines is how many lines the staff is ruled with where it is not
 	// the usual five: one, for a drum with no pitch.
-	StaffLines int          `json:"staffLines,omitempty"`
-	Measures   []measureDoc `json:"measures"`
+	StaffLines int `json:"staffLines,omitempty"`
+	// Divisi says the staff is a divided section's own, drawn only on the
+	// systems where it plays. See model.Part.Divisi.
+	Divisi   bool         `json:"divisi,omitempty"`
+	Measures []measureDoc `json:"measures"`
 }
 
 type transposeDoc struct {
@@ -808,6 +811,7 @@ func encodeScore(s *model.Score) *scoreDoc {
 			Beat:       p.Time.BeatValue,
 			TimeSym:    timeSymNames[p.Time.Symbol],
 			StaffLines: p.StaffLines,
+			Divisi:     p.Divisi,
 		}
 		if !p.Transpose.IsZero() {
 			pd.Transpose = &transposeDoc{
@@ -1246,6 +1250,7 @@ func decodeScore(doc *scoreDoc) (*model.Score, error) {
 				Beats: pd.Beats, BeatValue: pd.Beat, Symbol: timeSymValues[pd.TimeSym],
 			},
 			StaffLines: pd.StaffLines,
+			Divisi:     pd.Divisi,
 		}
 		if p.Time.BeatValue == 0 {
 			p.Time = model.TimeSignature{Beats: 4, BeatValue: 4}

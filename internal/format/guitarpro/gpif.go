@@ -402,6 +402,7 @@ func songOf(d *gpif, b *builder) *song {
 		if len(gt.Program) > 0 {
 			t.program = gt.Program[0]
 		}
+		t.staff = !t.percussion && !frettedType(gt.InstrumentSet.Type)
 		if len(gt.Staves) > 1 {
 			b.miss("second staff of a track", "second staves of tracks")
 		}
@@ -505,6 +506,23 @@ func songOf(d *gpif, b *builder) *song {
 		sg.tracks = append(sg.tracks, t)
 	}
 	return sg
+}
+
+// frettedTypes are the instruments Guitar Pro 7 names that are played on
+// strings and frets, and so are written as tab. "ukulele" is among them for
+// more than the ukulele: Songsterr's exports file a nylon-string guitar as
+// one. Everything else — a piano, a voice, a synth bass, a cello — is
+// written on a staff, whatever strings the file gives it.
+var frettedTypes = map[string]bool{
+	"electricGuitar": true, "steelGuitar": true, "nylonGuitar": true,
+	"acousticGuitar": true, "classicalGuitar": true, "jazzGuitar": true,
+	"electricBass": true, "acousticBass": true, "fretlessBass": true,
+	"ukulele": true, "banjo": true, "mandolin": true, "sitar": true,
+	"bouzouki": true, "lute": true, "dobro": true, "pedalSteel": true,
+}
+
+func frettedType(kind string) bool {
+	return frettedTypes[kind] || strings.HasSuffix(kind, "Guitar")
 }
 
 // tempoOf reads a tempo automation, "69 2": a number and what it counts —

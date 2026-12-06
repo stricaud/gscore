@@ -70,7 +70,20 @@ type track struct {
 	capo       int
 	percussion bool
 	bassClef   bool
-	measures   []measure
+	// staff says the track is not played on strings and frets — a piano, a
+	// voice, a saxophone — and is written on a staff of pitches rather
+	// than as tab. Guitar Pro keeps it as strings and frets all the same,
+	// with a tuning made up for the purpose, which is what its pitches
+	// are worked out from.
+	staff    bool
+	measures []measure
+}
+
+// frettedProgram says whether a General MIDI program is played on frets:
+// the guitars and basses, and the sitar, banjo, shamisen and koto. The
+// synth basses at 38 and 39 are keyboards.
+func frettedProgram(p int) bool {
+	return (p >= 24 && p <= 37) || (p >= 104 && p <= 107)
 }
 
 type measure struct {
@@ -626,6 +639,9 @@ func (r *reader) readTrack(sg *song, number int) track {
 	if t.channel >= 1 && t.channel <= len(sg.channels) {
 		t.program = sg.channels[t.channel-1].program
 	}
+	// Nothing in these versions says what the track is but the sound it
+	// plays: a vocal line on an alto sax is a voice, not a guitar.
+	t.staff = !t.percussion && !frettedProgram(t.program)
 	if t.frets <= 0 || t.frets > 36 {
 		t.frets = 24
 	}

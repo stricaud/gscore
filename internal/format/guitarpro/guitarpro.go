@@ -295,9 +295,10 @@ func (b *builder) part(t *track, index int, key model.KeySignature, time model.T
 	}
 
 	st := &trackState{
-		part:    p,
-		last:    map[int]*model.Note{},
-		pending: map[int]*model.Note{},
+		part:     p,
+		last:     map[int]*model.Note{},
+		lastDrum: map[int]*model.Note{},
+		pending:  map[int]*model.Note{},
 		// Guitar Pro plays a note it says nothing about at f, so that is
 		// where every track starts and a piece at f throughout prints none.
 		dynamic:  defaultLevel,
@@ -318,8 +319,57 @@ func (b *builder) part(t *track, index int, key model.KeySignature, time model.T
 			last.RightBarline = model.BarFinal
 		}
 	}
+	if t.staff {
+		onStaff(p)
+	}
 	return p
 }
+
+// onStaff writes a track that is not played on frets on a staff of pitches.
+//
+// The tab it was read with goes: Bohemian Rhapsody's piano came out as two
+// staves of tab, the right hand on seven made-up strings and the left on
+// five. So do the string and fret of every note, which say nothing on a
+// staff. The clef is the one the notes sit in — the treble from G below
+// middle C up, the bass under it — because the file cannot be asked: its
+// tracks are all in the treble, the piano's left hand and the bass among
+// them.
+func onStaff(p *model.Part) {
+	p.Tab = nil
+	sum, count := 0, 0
+	for _, m := range p.Measures {
+		for _, v := range m.Voices {
+			for _, el := range v.Elements {
+				var ns []*model.Note
+				switch e := el.(type) {
+				case *model.Note:
+					ns = []*model.Note{e}
+				case *model.Chord:
+					ns = e.Notes
+				}
+				for _, n := range ns {
+					n.String, n.Fret = 0, 0
+					if n.Grace != nil {
+						for _, g := range n.Grace.Notes {
+							g.String, g.Fret = 0, 0
+						}
+					}
+					sum += n.Pitch.MIDI()
+					count++
+				}
+			}
+		}
+	}
+	p.Clef = model.Treble
+	if count > 0 && sum/count < staffBassBelow {
+		p.Clef = model.Bass
+	}
+}
+
+// staffBassBelow is the average note below which a staff is in the bass
+// clef: G below middle C, low enough that a baritone's vocal line stays in
+// the treble and a piano's left hand does not.
+const staffBassBelow = 55
 
 // trackState is what carries from bar to bar within one track.
 type trackState struct {
@@ -328,11 +378,14 @@ type trackState struct {
 	// back to; pending is a note with a slide on it waiting for the next
 	// note on its string, to know which way the slide goes.
 	last, pending map[int]*model.Note
-	dynamic       int
-	tempo         int
-	key           model.KeySignature
-	time          model.TimeSignature
-	capoText      int
+	// lastDrum is the note last struck on each instrument of a kit, by
+	// its key, for a tie on a drum staff.
+	lastDrum map[int]*model.Note
+	dynamic  int
+	tempo    int
+	key      model.KeySignature
+	time     model.TimeSignature
+	capoText int
 	// endings is the bits of the ending the bar before was in.
 	endings int
 	// inWord says the last syllable sung ended in a hyphen, so the next
@@ -709,7 +762,22 @@ func (b *builder) note(st *trackState, t *track, bt *beat, n note, dur model.Dur
 		return nil
 	}
 
-	if n.tied {
+	if n.tied && t.percussion {
+		// A drum is held by instrument, not by string: every note of a
+		// kit is on the first string, and the note before on it is
+		// whatever was struck last. And its key is its own — the note
+		// before has had its fret cleared, and copying it made a tied
+		// cymbal "key 0", reported as no instrument at all.
+		if n.fret == 0 && st.last[n.str] != nil {
+			n.fret = st.last[n.str].Percussion
+		}
+		if prev := st.lastDrum[n.fret]; prev != nil {
+			prev.TieStart = true
+			out.TieStop = true
+		} else {
+			b.miss("tie with nothing before it", "ties with nothing before them")
+		}
+	} else if n.tied {
 		prev := st.last[n.str]
 		if prev == nil {
 			// A tie to nothing: the note is sounded, since the file says
@@ -759,6 +827,9 @@ func (b *builder) note(st *trackState, t *track, bt *beat, n note, dur model.Dur
 		delete(st.pending, n.str)
 	}
 	st.last[n.str] = out
+	if t.percussion {
+		st.lastDrum[out.Percussion] = out
+	}
 
 	if n.dead {
 		out.Head = model.HeadX

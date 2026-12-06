@@ -278,3 +278,16 @@ func hasTech(ts []model.Technique, want model.Technique) bool {
 	}
 	return false
 }
+
+func TestAPianoInGuitarPro7IsOnAStaff(t *testing.T) {
+	piano := strings.Replace(aSong, "<Type>electricGuitar</Type>", "<Type>acousticPiano</Type>", 1)
+	s, err := ImportGP7(bytes.NewReader(gp7File(t, piano)))
+	if err != nil {
+		t.Fatalf("read with %v", err)
+	}
+	// On a staff, and not in the guitar's octave treble: the clef is the
+	// one its notes sit in, which for this guitar's music is the bass.
+	if p := s.Parts[0]; p.Tab != nil || p.Clef != model.Bass {
+		t.Errorf("the piano is tab %v in the %v clef", p.Tab != nil, p.Clef)
+	}
+}

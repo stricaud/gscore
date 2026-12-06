@@ -645,3 +645,61 @@ func TestADynamicIsTheLevelABarIsPlayedAt(t *testing.T) {
 		}
 	})
 }
+
+func TestATrackNotPlayedOnFretsIsOnAStaff(t *testing.T) {
+	// A piano's two hands, kept as strings and frets the way Guitar Pro
+	// keeps everything, beside a guitar that is played that way.
+	gtr := guitar("Guitar")
+	gtr.measures = []measure{bar(q(1, 0), q(1, 0), q(1, 0), q(1, 0))}
+	right := guitar("Piano (RH)")
+	right.channel = 3
+	right.measures = []measure{bar(q(1, 8), q(1, 10), q(2, 12), q(1, 12))}
+	left := guitar("Piano (LH)")
+	left.channel = 3
+	left.measures = []measure{bar(q(6, 0), q(6, 3), q(5, 0), q(6, 5))}
+	every(t, func(t *testing.T, v, code int) {
+		sg := newSong(1, gtr, right, left)
+		sg.channels[2].program = 0 // a grand piano
+		s, _ := readBack(t, sg, v, code)
+		if s.Parts[0].Tab == nil {
+			t.Error("the guitar lost its tab")
+		}
+		for i, want := range map[int]model.Clef{1: model.Treble, 2: model.Bass} {
+			p := s.Parts[i]
+			if p.Tab != nil || p.Clef != want {
+				t.Errorf("%s: tab %v in the %v clef, want a staff in the %v", p.Name, p.Tab != nil, p.Clef, want)
+			}
+			n := notesOf(elements(s, i, 0))[0]
+			if n.String != 0 || n.Fret != 0 {
+				t.Errorf("%s keeps string %d fret %d", p.Name, n.String, n.Fret)
+			}
+		}
+		if got := notesOf(elements(s, 1, 0))[0].Pitch.MIDI(); got != 72 {
+			t.Errorf("the right hand's first note is %d, want the C the file plays", got)
+		}
+	})
+}
+
+func TestATiedCymbalIsStillTheCymbal(t *testing.T) {
+	// A crash held over a snare hit. Every drum is on the first string, so
+	// the note before the tie on that string is the snare; and the tied
+	// note's own key is the crash's.
+	d := track{name: "Drums", strings: []int{0, 0, 0, 0, 0, 0}, channel: 10, frets: 24}
+	held := beat{dur: 4, tempo: -1, notes: []note{{str: 1, fret: 49, finger: -1, tied: true}}}
+	d.measures = []measure{bar(
+		beat{dur: 4, tempo: -1, notes: []note{{str: 1, fret: 49, finger: -1}}},
+		beat{dur: 4, tempo: -1, notes: []note{{str: 1, fret: 38, finger: -1}}},
+		held, rest(4),
+	)}
+	every(t, func(t *testing.T, v, code int) {
+		s, err := readBack(t, newSong(1, d), v, code)
+		ns := notesOf(elements(s, 0, 0))
+		if ns[2].Percussion != 49 || !ns[2].TieStop || !ns[0].TieStart || ns[1].TieStart {
+			t.Errorf("the held note is key %d, tied back %v; crash tied on %v, snare %v",
+				ns[2].Percussion, ns[2].TieStop, ns[0].TieStart, ns[1].TieStart)
+		}
+		if err != nil && strings.Contains(err.Error(), "key") {
+			t.Errorf("the held crash is reported: %v", err)
+		}
+	})
+}

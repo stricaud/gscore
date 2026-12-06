@@ -477,6 +477,9 @@ func buildPlayback(s *model.Score) Playback {
 								[]model.Pitch{sounding(p, n.Pitch, shift)},
 								[]int{n.Percussion}, vt+gd, d-gd, secondsPerWhole,
 								pi, ref, p.Instrument, loud)
+						} else if isDead(n.Head, n.Percussion) {
+							addDead(&out, &n.Marks, sounding(p, n.Pitch, shift),
+								vt+gd, d-gd, pi, ref, p.Instrument, loud)
 						} else if trilling && n.Percussion == 0 {
 							addTrill(&out, sounding(p, n.Pitch, shift), p.KeyAt(mi),
 								vt+gd, d-gd, pi, ref, p.Instrument, loud)
@@ -521,6 +524,13 @@ func buildPlayback(s *model.Score) Playback {
 							break
 						}
 						for _, cn := range n.Notes {
+							// A strum across damped strings: the ones the
+							// hand is fretting ring, the rest click.
+							if isDead(cn.Head, cn.Percussion) {
+								addDead(&out, &n.Marks, sounding(p, cn.Pitch, shift),
+									vt+gd, d-gd, pi, ref, p.Instrument, loud)
+								continue
+							}
 							addNote(&out, open, &n.Marks, sounding(p, cn.Pitch, shift),
 								vt+gd, d-gd, pi, ref, p.Instrument, loud, cn.Percussion,
 								slurring && n.SlurStop == 0)
@@ -733,6 +743,49 @@ func addNote(out *Playback, open map[int]int, m *model.Marks, p model.Pitch,
 	if m.TieStart {
 		open[midi] = len(out.Events) - 1
 	}
+}
+
+// A dead note is a string damped by the fretting hand and struck anyway: the
+// x a guitar or bass part writes on the string, which sounds as a short
+// muffled click and not as the note under it.
+const (
+	// deadRing is how long the click lasts, in seconds.
+	deadRing = 0.04
+	// deadSofter is how much of the dynamic in force it is struck at.
+	deadSofter = 0.6
+)
+
+// isDead says whether a notehead is a dead note: an x on a staff of pitches.
+// On a drum staff the x is a cymbal, and is a drum like any other.
+func isDead(head model.NoteheadKind, drum int) bool {
+	return head == model.HeadX && drum == 0
+}
+
+// addDead sounds a dead note.
+//
+// Played as the note it is written on, for as long as it is written, it is
+// not a click but a pitch: Can't Stop strums all five strings on every
+// sixteenth with four of them damped on the first fret, and those four held
+// out at F, C, G sharp and D sharp under the one real note were a semitone
+// cluster sixteen times a bar. A General MIDI muted guitar would be the
+// sound, but a part plays one program throughout, so it is the part's own
+// instrument, cut to a click and struck softer.
+func addDead(out *Playback, m *model.Marks, p model.Pitch, start, dur float64,
+	part, ref int, inst model.Instrument, loud model.Dynamic) {
+
+	gate := 1.0
+	if dur > deadRing {
+		gate = deadRing / dur
+	}
+	v := int(float64(velocityOf(m, loud))*deadSofter + 0.5)
+	if v < 1 {
+		v = 1
+	}
+	out.Events = append(out.Events, Event{
+		MIDI: p.MIDI(), Start: start, Dur: dur, Part: part, Ref: ref,
+		Program: int(inst), Family: inst.Family().String(),
+		Velocity: v, Gate: gate,
+	})
 }
 
 // buzzRate is how fast an unmeasured roll is taken, in strokes a second.

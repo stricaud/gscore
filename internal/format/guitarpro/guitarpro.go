@@ -601,6 +601,15 @@ func (b *builder) note(st *trackState, t *track, bt *beat, n note, dur model.Dur
 
 	if t.percussion {
 		pn, known := model.PercussionByKey(n.fret)
+		if !known {
+			// The hand percussion a pop or Latin track adds to the kit —
+			// a clap on the backbeat, a tambourine — has its place in the
+			// large kit, above the staff. Guitar Pro writes every drum
+			// track on one five-line staff, so that is where it goes
+			// rather than onto the middle line, where it read as a snare
+			// hit with the wrong head.
+			pn, known = model.DrumKitByID("large").ByKey(n.fret)
+		}
 		if known {
 			out.Pitch = model.PitchFromDiatonicIndex(pn.Step - percussionMiddle)
 			out.Head = pn.Head

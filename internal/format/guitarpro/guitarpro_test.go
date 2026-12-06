@@ -386,8 +386,9 @@ func TestADrumTrackIsAPercussionStaff(t *testing.T) {
 		e(1, 42),
 		beat{dur: 8, tempo: -1, notes: []note{{str: 1, fret: 42, finger: -1}, {str: 2, fret: 38, finger: -1}}},
 		e(1, 42),
-		e(1, 39), // a hand clap, which the kit has no line for
-		rest(8), rest(4),
+		e(1, 39), // a hand clap, which the large kit puts above the staff
+		e(1, 71), // a short whistle, which no kit has a line for
+		rest(4),
 	)}
 	every(t, func(t *testing.T, v, code int) {
 		s, err := readBack(t, newSong(1, d), v, code)
@@ -406,15 +407,25 @@ func TestADrumTrackIsAPercussionStaff(t *testing.T) {
 		if kick.Pitch.Step == hat.Pitch.Step && kick.Pitch.Octave == hat.Pitch.Octave {
 			t.Errorf("the kick and the hi-hat sit on the same line")
 		}
-		if ns[6].Percussion != 39 {
-			t.Errorf("the hand clap is key %d", ns[6].Percussion)
+		clap, _ := model.DrumKitByID("large").ByKey(39)
+		if c := ns[6]; c.Percussion != 39 || c.Head != model.HeadX ||
+			c.Pitch.DiatonicIndex() != clap.Step-4 {
+			t.Errorf("the hand clap is key %d head %v at %v, want the large kit's place",
+				c.Percussion, c.Head, c.Pitch)
+		}
+		if ns[7].Percussion != 71 {
+			t.Errorf("the whistle is key %d", ns[7].Percussion)
 		}
 		if err == nil || !strings.Contains(err.Error(), "guitarpro") {
-			t.Errorf("the clap went by in silence: %v", err)
+			t.Errorf("the whistle went by in silence: %v", err)
 		}
 		p2, ok := err.(format.Partial)
-		if !ok || !strings.Contains(strings.Join(p2.Details(), " "), "39") {
-			t.Errorf("the report does not name the clap's key: %v", err)
+		details := ""
+		if ok {
+			details = strings.Join(p2.Details(), " ")
+		}
+		if !strings.Contains(details, "71") || strings.Contains(details, "39") {
+			t.Errorf("the report should name the whistle and not the clap: %v", err)
 		}
 	})
 }

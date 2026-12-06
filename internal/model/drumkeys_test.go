@@ -60,7 +60,7 @@ func TestTheDrumsAKitMustCarry(t *testing.T) {
 		{46, "Hi-hat open"}, {47, "Low-mid tom"}, {48, "Hi-mid tom"},
 		{49, "Crash cymbal"}, {50, "High tom"}, {51, "Ride cymbal"},
 		{52, "Chinese cymbal"}, {53, "Ride bell"}, {55, "Splash cymbal"},
-		{56, "Cowbell"}, {59, "Ride cymbal 2"},
+		{56, "Cowbell"}, {57, "Crash cymbal 2"}, {59, "Ride cymbal 2"},
 	} {
 		n, ok := PercussionByKey(want.key)
 		if !ok {
@@ -83,6 +83,15 @@ func TestTheTwoRidesShareTheRideLine(t *testing.T) {
 	}
 	if two.Head != one.Head {
 		t.Errorf("the second ride is drawn %v, the first %v", two.Head, one.Head)
+	}
+}
+
+func TestTheTwoCrashesShareTheCrashLine(t *testing.T) {
+	// The same for two crashes: one step up is the hi-hat.
+	one, _ := PercussionByKey(49)
+	two, _ := PercussionByKey(57)
+	if one.Step != two.Step || one.Head != two.Head {
+		t.Errorf("the crashes are %+v and %+v", one, two)
 	}
 }
 

@@ -165,6 +165,16 @@ type Pad struct {
 // drum at the bottom. The letters are handed out by how much a drum is used,
 // so the common ones are under the fingers. Ordering the letters by position
 // as well is what put the cowbell on "a".
+// ByKey finds the kit's instrument for a General MIDI key.
+func (k DrumKit) ByKey(key int) (PercussionNote, bool) {
+	for _, n := range k.Notes {
+		if n.Key == key {
+			return n, true
+		}
+	}
+	return PercussionNote{}, false
+}
+
 func (k DrumKit) Pads() []Pad {
 	out := make([]Pad, len(k.Notes))
 	for i, n := range k.Notes {

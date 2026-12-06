@@ -123,6 +123,10 @@ var DrumSet = []PercussionNote{
 	{Step: 8, Name: "Ride cymbal 2", Key: 59, Head: HeadX},
 	{Step: 8, Name: "Ride bell", Key: 53, Head: HeadDiamond},
 	{Step: 9, Name: "Crash cymbal", Key: 49, Head: HeadX},
+	// A second crash, on the crash's line as the second ride is on the
+	// ride's: the place above it is the hi-hat's, and a crash read as a
+	// hi-hat is a worse mistake than two crashes read as one.
+	{Step: 9, Name: "Crash cymbal 2", Key: 57, Head: HeadX},
 	{Step: 10, Name: "Hi-hat closed", Key: 42, Head: HeadX},
 	{Step: 10, Name: "Hi-hat open", Key: 46, Head: HeadCircleX},
 	{Step: 11, Name: "Splash cymbal", Key: 55, Head: HeadX},

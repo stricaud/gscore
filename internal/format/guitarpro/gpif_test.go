@@ -291,3 +291,33 @@ func TestAPianoInGuitarPro7IsOnAStaff(t *testing.T) {
 		t.Errorf("the piano is tab %v in the %v clef", p.Tab != nil, p.Clef)
 	}
 }
+
+func TestATransposedStaffIsWrittenWhereGuitarProDrawsIt(t *testing.T) {
+	// Songsterr's exports transpose every track an octave down, the piano
+	// as much as the guitar: the notes are drawn an octave above where
+	// they sound.
+	piano := strings.Replace(aSong, "<Type>electricGuitar</Type>", "<Type>acousticPiano</Type>", 1)
+	piano = strings.Replace(piano, "<Name><![CDATA[Guitar]]></Name>",
+		"<Name><![CDATA[Guitar]]></Name><Transpose><Chromatic>0</Chromatic><Octave>-1</Octave></Transpose>", 1)
+	s, err := ImportGP7(bytes.NewReader(gp7File(t, piano)))
+	if err != nil {
+		t.Fatalf("read with %v", err)
+	}
+	p := s.Parts[0]
+	if p.Transpose.OctaveChange != -1 {
+		t.Errorf("the staff is transposed %+v, want an octave down", p.Transpose)
+	}
+	// The strum's fretted note sounds D4, so it is written D5 and still
+	// heard as D4.
+	strum := p.Measures[0].Voices[0].Elements[0].(*model.Chord)
+	var d *model.Note
+	for _, n := range strum.Notes {
+		if n.Head != model.HeadX {
+			d = n
+		}
+	}
+	if d == nil || d.Pitch.MIDI() != 74 || p.Transpose.Apply(d.Pitch).MIDI() != 62 {
+		t.Errorf("the note is written %v and sounds %v, want D5 sounding D4",
+			d.Pitch, p.Transpose.Apply(d.Pitch))
+	}
+}

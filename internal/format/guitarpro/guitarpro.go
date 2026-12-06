@@ -320,7 +320,7 @@ func (b *builder) part(t *track, index int, key model.KeySignature, time model.T
 		}
 	}
 	if t.staff {
-		onStaff(p)
+		onStaff(p, t)
 	}
 	return p
 }
@@ -334,8 +334,33 @@ func (b *builder) part(t *track, index int, key model.KeySignature, time model.T
 // middle C up, the bass under it — because the file cannot be asked: its
 // tracks are all in the treble, the piano's left hand and the bass among
 // them.
-func onStaff(p *model.Part) {
+//
+// And at the pitch it is written at, where that is not the one it sounds:
+// a track Guitar Pro transposes is drawn there and played lower, as a
+// guitar is. Songsterr's exports transpose every track down an octave, and
+// read at the pitch it sounds, the left hand of Stairway to Heaven's
+// electric piano sat on the bottom A of the piano, seven ledger lines under
+// the bass staff, an octave below where Guitar Pro draws it.
+func onStaff(p *model.Part, t *track) {
 	p.Tab = nil
+	shift := t.chromatic + 12*t.octave
+	if shift != 0 {
+		p.Transpose = model.Transposition{
+			Chromatic:    t.chromatic,
+			Diatonic:     diatonicOf(t.chromatic),
+			OctaveChange: t.octave,
+		}
+	}
+	written := func(n *model.Note) {
+		if shift == 0 {
+			return
+		}
+		if t.chromatic == 0 {
+			n.Pitch.Octave -= t.octave
+			return
+		}
+		n.Pitch = pitchFromMIDI(n.Pitch.MIDI() - shift)
+	}
 	sum, count := 0, 0
 	for _, m := range p.Measures {
 		for _, v := range m.Voices {
@@ -349,9 +374,11 @@ func onStaff(p *model.Part) {
 				}
 				for _, n := range ns {
 					n.String, n.Fret = 0, 0
+					written(n)
 					if n.Grace != nil {
 						for _, g := range n.Grace.Notes {
 							g.String, g.Fret = 0, 0
+							written(g)
 						}
 					}
 					sum += n.Pitch.MIDI()
@@ -364,6 +391,18 @@ func onStaff(p *model.Part) {
 	if count > 0 && sum/count < staffBassBelow {
 		p.Clef = model.Bass
 	}
+}
+
+// diatonicOf is the number of letter names a transposition of so many
+// semitones moves by, within the octave: two semitones down, a B flat
+// instrument, is one letter down.
+func diatonicOf(semitones int) int {
+	steps := [12]int{0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6}
+	s := semitones % 12
+	if s < 0 {
+		return -steps[-s]
+	}
+	return steps[s]
 }
 
 // staffBassBelow is the average note below which a staff is in the bass

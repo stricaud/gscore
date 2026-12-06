@@ -146,6 +146,9 @@ type gpTrack struct {
 			} `xml:"Articulations>Articulation"`
 		} `xml:"Elements>Element"`
 	}
+	Transpose struct {
+		Chromatic, Octave int
+	}
 	Staves  []gpStaff `xml:"Staves>Staff"`
 	Program []int     `xml:"Sounds>Sound>MIDI>Program"`
 	Lyrics  struct {
@@ -403,6 +406,7 @@ func songOf(d *gpif, b *builder) *song {
 			t.program = gt.Program[0]
 		}
 		t.staff = !t.percussion && !frettedType(gt.InstrumentSet.Type)
+		t.chromatic, t.octave = gt.Transpose.Chromatic, gt.Transpose.Octave
 		if len(gt.Staves) > 1 {
 			b.miss("second staff of a track", "second staves of tracks")
 		}

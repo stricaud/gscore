@@ -75,8 +75,12 @@ type track struct {
 	// than as tab. Guitar Pro keeps it as strings and frets all the same,
 	// with a tuning made up for the purpose, which is what its pitches
 	// are worked out from.
-	staff    bool
-	measures []measure
+	staff bool
+	// chromatic and octave are how far the track sounds from where it is
+	// written, as Guitar Pro 7 says: octave -1 is a staff that sounds an
+	// octave below its notes, the way a guitar does.
+	chromatic, octave int
+	measures          []measure
 }
 
 // frettedProgram says whether a General MIDI program is played on frets:

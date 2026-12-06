@@ -510,6 +510,14 @@ type Marks struct {
 	// written as itself. Never set without a Dynamic to sound as.
 	DynamicText string
 
+	// Velocity is how hard this note alone is struck, as a MIDI velocity,
+	// where a file says so; zero means as hard as the dynamic in force.
+	// It is not printed and it does not carry on to the next note: it is
+	// the difference between the hits of a drum groove, which a tab file
+	// keeps note by note and which written out as dynamics put a marking
+	// under every sixteenth.
+	Velocity int `json:",omitempty"`
+
 	// Hairpin is a crescendo or diminuendo opening or closing here. Unlike a
 	// Dynamic, which is an instant, this covers the stretch between the note
 	// it starts on and the one it stops on.

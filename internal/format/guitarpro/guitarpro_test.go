@@ -19,6 +19,7 @@ package guitarpro
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -217,8 +218,11 @@ func TestTheHandsMarksAreRead(t *testing.T) {
 		if three[1].Trill == nil {
 			t.Errorf("the trill was lost")
 		}
-		if three[3].Dynamic != model.Piano {
-			t.Errorf("the dynamic is %v, want p", three[3].Dynamic)
+		// One note struck softly in a bar at f is how hard that note is
+		// hit, not a dynamic for the music after it.
+		if three[3].Dynamic != model.DynamicNone || three[3].Velocity != model.Piano.Velocity() {
+			t.Errorf("the soft note is marked %v at velocity %d, want no marking at %d",
+				three[3].Dynamic, three[3].Velocity, model.Piano.Velocity())
 		}
 	})
 	// The grace note, in every dialect that has one.
@@ -598,4 +602,46 @@ func TestTheImporterIsRegistered(t *testing.T) {
 			t.Errorf("%s: %v %v", name, imp, err)
 		}
 	}
+}
+
+func TestADynamicIsTheLevelABarIsPlayedAt(t *testing.T) {
+	// A drum groove the way Guitar Pro keeps it: the snare's ghost notes at
+	// ppp and a hi-hat accent at fff in a bar at f, then a bar at p with one
+	// accent in it, then back to f.
+	d := track{name: "Drums", strings: []int{0, 0, 0, 0, 0, 0}, channel: 10, frets: 24}
+	hit := func(key, vel int, ghost bool) beat {
+		return beat{dur: 8, tempo: -1, notes: []note{{str: 1, fret: key, finger: -1, velocity: vel, ghost: ghost}}}
+	}
+	d.measures = []measure{
+		bar(hit(42, 6, false), hit(38, 1, true), hit(42, 8, false), hit(38, 1, true),
+			hit(42, 6, false), hit(42, 4, false), hit(42, 6, false), hit(42, 6, false)),
+		bar(hit(42, 3, false), hit(42, 3, false), hit(42, 7, false), hit(42, 3, false),
+			hit(42, 3, false), hit(42, 3, false), hit(42, 3, false), hit(42, 3, false)),
+		bar(hit(42, 6, false), hit(42, 6, false), hit(42, 6, false), hit(42, 6, false),
+			hit(42, 6, false), hit(42, 6, false), hit(42, 6, false), hit(42, 6, false)),
+	}
+	every(t, func(t *testing.T, v, code int) {
+		if v < 4 {
+			return // GP3 keeps no dynamics on notes
+		}
+		s, _ := readBack(t, newSong(3, d), v, code)
+		var marks []string
+		accents := 0
+		for bi := 0; bi < 3; bi++ {
+			for _, n := range notesOf(elements(s, 0, bi)) {
+				if n.Dynamic != model.DynamicNone {
+					marks = append(marks, fmt.Sprintf("bar %d %v", bi+1, n.Dynamic))
+				}
+				if n.Velocity == model.FFF.Velocity() || n.Velocity == model.FF.Velocity() {
+					accents++
+				}
+			}
+		}
+		if got := strings.Join(marks, ", "); got != "bar 2 p, bar 3 f" {
+			t.Errorf("the dynamics written are %q, want the p bar and the return to f", got)
+		}
+		if accents != 2 {
+			t.Errorf("%d accents kept as how hard the note is hit, want 2", accents)
+		}
+	})
 }

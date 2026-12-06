@@ -21,7 +21,7 @@ The two entries that matter are the ones at the ends.
 **MusicXML** (plain and compressed), **MuseScore** (`.mscz` and `.mscx`),
 **Finale** (`.musx`, and the older `.mus` it wrote until 2012),
 **NoteWorthy Composer** (`.nwctxt`, `.nwc`), **Guitar Pro** (`.gp3`, `.gp4`,
-`.gp5`), **ASCII tablature** and **GUIDO** — no exporter from
+`.gp5`, `.gp`), **ASCII tablature** and **GUIDO** — no exporter from
 the other program required, no round trip through anything. Which matters
 most for the Finale files: the program that wrote them stopped being sold in
 2024, so "export it from Finale" is not advice anybody can take any more.

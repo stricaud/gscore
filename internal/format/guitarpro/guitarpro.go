@@ -23,8 +23,9 @@
 // page setup, and padding whose meaning nobody has recorded, which is
 // skipped by count.
 //
-// Guitar Pro 6 and 7 write something else altogether — a compressed
-// container of XML — and are not read here. Both export the older format.
+// Guitar Pro 7 and 8 write something else altogether — a zip of XML, the
+// .gp — which is read by gpif.go into the same song. Guitar Pro 6's .gpx
+// holds the same XML in a compressed container of its own, and is not read.
 //
 // What a track becomes is a tablature staff with the pitches the tuning and
 // the frets give: a note is played where the file says it is played, which
@@ -294,10 +295,12 @@ func (b *builder) part(t *track, index int, key model.KeySignature, time model.T
 	}
 
 	st := &trackState{
-		part:     p,
-		last:     map[int]*model.Note{},
-		pending:  map[int]*model.Note{},
-		dynamic:  0, // the first note's dynamic is written, and then only changes
+		part:    p,
+		last:    map[int]*model.Note{},
+		pending: map[int]*model.Note{},
+		// Guitar Pro plays a note it says nothing about at f, so that is
+		// where every track starts and a piece at f throughout prints none.
+		dynamic:  defaultLevel,
 		tempo:    b.sg.tempo,
 		key:      key,
 		time:     time,
@@ -332,6 +335,34 @@ type trackState struct {
 	capoText      int
 	// endings is the bits of the ending the bar before was in.
 	endings int
+	// inWord says the last syllable sung ended in a hyphen, so the next
+	// is the rest of the same word.
+	inWord bool
+}
+
+// syllable is one beat's worth of words, as Guitar Pro 7 hands them out:
+// "Bet-" on one beat and "ter" on the next is one word, and which part of
+// it each is depends on the syllable before.
+func (st *trackState) syllable(text string) model.Lyric {
+	text = strings.TrimSpace(text)
+	more := strings.HasSuffix(text, "-")
+	l := model.Lyric{Text: strings.TrimSuffix(text, "-")}
+	if strings.HasSuffix(l.Text, "+") {
+		l.Text, l.Extend = strings.TrimSuffix(l.Text, "+"), true
+	}
+	switch {
+	case st.inWord && more:
+		l.Syllabic = model.SyllableMiddle
+	case st.inWord:
+		l.Syllabic = model.SyllableEnd
+	case more:
+		l.Syllabic = model.SyllableBegin
+	default:
+		l.Syllabic = model.SyllableSingle
+	}
+	l.Verse = 1
+	st.inWord = more
+	return l
 }
 
 func (b *builder) measure(st *trackState, t *track, h header, hi int, m measure) *model.Measure {
@@ -461,8 +492,70 @@ func (r *tupletRun) close() {
 	*r = tupletRun{}
 }
 
+// levelOf is how hard a beat is struck, as the file's dynamic figure, and
+// whether all it strikes is ghost notes. The loudest of its notes speaks for
+// it, a ghost note only where there is nothing else.
+func levelOf(bt beat) (level int, ghost bool) {
+	ghost = true
+	for _, n := range bt.notes {
+		v := n.velocity
+		if v < 1 || v > 8 {
+			v = defaultLevel
+		}
+		if !n.ghost && (ghost || v > level) {
+			level, ghost = v, false
+		} else if ghost && v > level {
+			level = v
+		}
+	}
+	return level, ghost && level > 0
+}
+
+// defaultLevel is f, as the file's dynamic figure: what Guitar Pro plays a
+// note at when the file does not say.
+const defaultLevel = 6
+
+// barLevel is the dynamic a bar is played at: the level most of its beats
+// are struck at, ghost notes left out, the one in force winning a tie.
+//
+// Guitar Pro keeps a dynamic on every beat, and it is how hard that beat is
+// struck rather than a marking: a drum groove has its ghost notes at ppp,
+// its hi-hat accents at fff and the hits between at f and mp, and Can't
+// Stop and Californication came out with a dynamic under nearly every
+// sixteenth, each pushed below the one before for want of room. What a
+// player reads as a dynamic is the level the passage is played at; the rest
+// is how hard each note is hit, and is kept on the note for playback.
+func barLevel(beats []beat, current int) int {
+	count := map[int]int{}
+	order := []int{}
+	for _, bt := range beats {
+		if bt.empty || bt.rest {
+			continue
+		}
+		l, ghost := levelOf(bt)
+		if l == 0 || ghost {
+			continue
+		}
+		if count[l] == 0 {
+			order = append(order, l)
+		}
+		count[l]++
+	}
+	best := 0
+	for _, l := range order {
+		if count[l] > count[best] || (count[l] == count[best] && l == current) {
+			best = l
+		}
+	}
+	if count[current] == count[best] {
+		return current
+	}
+	return best
+}
+
 func (b *builder) voice(st *trackState, t *track, m *model.Measure, v *model.Voice, beats []beat, hi int) {
 	var run tupletRun
+	level := barLevel(beats, st.dynamic)
 	for _, bt := range beats {
 		if bt.empty {
 			continue
@@ -471,8 +564,14 @@ func (b *builder) voice(st *trackState, t *track, m *model.Measure, v *model.Voi
 		if bt.dot {
 			written = written.Scale(3, 2)
 		}
+		if bt.dot2 {
+			written = written.Scale(7, 4)
+		}
 		dur := written
 		actual, normal := tupletOf(bt.tuplet)
+		if bt.normal > 0 && bt.tuplet > 0 {
+			actual, normal = bt.tuplet, bt.normal
+		}
 		if actual > 0 {
 			dur = written.Scale(normal, actual)
 		}
@@ -505,9 +604,34 @@ func (b *builder) voice(st *trackState, t *track, m *model.Measure, v *model.Voi
 			}
 		}
 
+		// The bar's dynamic, where it changes, on its first note; and how
+		// hard each beat is struck where that is not it.
+		if _, rest := el.(*model.Rest); !rest {
+			if level > 0 && level != st.dynamic {
+				st.dynamic = level
+				mk.Dynamic = dynamics[level]
+			}
+			if l, _ := levelOf(bt); l > 0 && l != st.dynamic {
+				mk.Velocity = dynamics[l].Velocity()
+			}
+		}
+
 		// What belongs to the beat rather than to one of its notes.
 		if bt.text != "" {
 			mk.Texts = append(mk.Texts, model.TextMark{Text: bt.text})
+		}
+		if bt.feel != "" {
+			mk.Texts = append(mk.Texts, model.TextMark{Text: bt.feel, Style: model.TextTechnique})
+		}
+		if bt.fermata {
+			mk.Articulations = append(mk.Articulations, model.Fermata)
+		}
+		// On the beat the file puts it on, a rest included: The Four
+		// Horsemen has its pickups — "The sound of hooves" — sung over
+		// beats the transcription left as rests, and moved to the next
+		// note each would land on a note that has a word of its own.
+		if bt.lyric != "" {
+			mk.Lyrics = append(mk.Lyrics, st.syllable(bt.lyric))
 		}
 		if bt.chord != nil {
 			if sym := chordSymbol(bt.chord); sym != nil {
@@ -641,10 +765,6 @@ func (b *builder) note(st *trackState, t *track, bt *beat, n note, dur model.Dur
 	}
 	if n.ghost {
 		out.Small = true
-	}
-	if n.velocity >= 1 && n.velocity <= 8 && n.velocity != st.dynamic {
-		st.dynamic = n.velocity
-		out.Dynamic = dynamics[n.velocity]
 	}
 	if n.finger >= 0 && n.finger <= 4 {
 		out.Fingering = []string{fmt.Sprint(n.finger)}

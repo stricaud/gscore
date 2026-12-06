@@ -104,6 +104,19 @@ type beat struct {
 	pick     int
 	whammy   bool
 	rasguedo bool
+
+	// What only Guitar Pro 7 says, which the older dialects leave zero.
+	//
+	// dot2 is a second dot. normal is the other half of the tuplet ratio,
+	// for a division the table in tupletOf does not have. fermata holds the
+	// beat. lyric is the syllable sung on it, where the file hands the
+	// words out beat by beat rather than as a line. feel is a change of
+	// triplet feel at this beat, said in words.
+	dot2    bool
+	normal  int
+	fermata bool
+	lyric   string
+	feel    string
 }
 
 type chord struct {

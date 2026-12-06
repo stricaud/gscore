@@ -122,11 +122,11 @@ var otherPrograms = map[string]string{
 	".sgu":    "Band-in-a-Box",
 	".mgu":    "Band-in-a-Box",
 	".ove":    "Overture",
-	// Guitar Pro 3 to 5 are read — see internal/format/guitarpro. The two
-	// after them write a compressed container the reader does not open,
-	// and both export the older format as well as MusicXML.
+	// Guitar Pro 3 to 5 are read, and 7 and 8's .gp — see
+	// internal/format/guitarpro. Guitar Pro 6 packs the same XML in a
+	// compressed container of its own, which is not opened; it exports the
+	// older format as well as MusicXML.
 	".gpx": "Guitar Pro 6",
-	".gp":  "Guitar Pro 7",
 	".tg":  "TuxGuitar",
 }
 

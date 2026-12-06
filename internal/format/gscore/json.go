@@ -414,23 +414,25 @@ type marksDoc struct {
 	// time out of the bar, so they are not elements of their own and have
 	// to be written here or not at all — and not at all is what happened
 	// to every one of them until now.
-	Grace        []elemDoc    `json:"grace,omitempty"`
-	GraceSlashed bool         `json:"graceSlashed,omitempty"`
-	SlurStart    slurEnds     `json:"slurStart,omitempty"`
-	SlurStop     slurEnds     `json:"slurStop,omitempty"`
-	Tuplet       *tupletDoc   `json:"tuplet,omitempty"`
-	Stem         string       `json:"stem,omitempty"`
-	Dynamic      string       `json:"dynamic,omitempty"`
-	DynamicText  string       `json:"dynamicText,omitempty"`
-	Hairpin      *hairpinDoc  `json:"hairpin,omitempty"`
-	Octave       *octaveDoc   `json:"octave,omitempty"`
-	Trill        *trillDoc    `json:"trill,omitempty"`
-	Tremolo      *tremoloDoc  `json:"tremolo,omitempty"`
-	Lyrics       []lyricDoc   `json:"lyrics,omitempty"`
-	Figures      []figuresDoc `json:"figures,omitempty"`
-	Beam         string       `json:"beam,omitempty"`
-	Chord        *chordDoc    `json:"chord,omitempty"`
-	Texts        []textDoc    `json:"texts,omitempty"`
+	Grace        []elemDoc  `json:"grace,omitempty"`
+	GraceSlashed bool       `json:"graceSlashed,omitempty"`
+	SlurStart    slurEnds   `json:"slurStart,omitempty"`
+	SlurStop     slurEnds   `json:"slurStop,omitempty"`
+	Tuplet       *tupletDoc `json:"tuplet,omitempty"`
+	Stem         string     `json:"stem,omitempty"`
+	Dynamic      string     `json:"dynamic,omitempty"`
+	DynamicText  string     `json:"dynamicText,omitempty"`
+	// Velocity is how hard this note alone is struck. See model.Marks.
+	Velocity int          `json:"velocity,omitempty"`
+	Hairpin  *hairpinDoc  `json:"hairpin,omitempty"`
+	Octave   *octaveDoc   `json:"octave,omitempty"`
+	Trill    *trillDoc    `json:"trill,omitempty"`
+	Tremolo  *tremoloDoc  `json:"tremolo,omitempty"`
+	Lyrics   []lyricDoc   `json:"lyrics,omitempty"`
+	Figures  []figuresDoc `json:"figures,omitempty"`
+	Beam     string       `json:"beam,omitempty"`
+	Chord    *chordDoc    `json:"chord,omitempty"`
+	Texts    []textDoc    `json:"texts,omitempty"`
 	// Arpeggio rolls the chord, Break is the breath or pause after the
 	// note, Fingering which fingers play it, Glissando the slide to the
 	// next, Pedal the sustaining pedal, and Small draws it at cue size.
@@ -943,7 +945,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 		len(m.Fingering) == 0 && m.Glissando == nil && m.Pedal == nil &&
 		m.StaffLine == nil &&
 		m.Clef == nil && m.Key == nil && m.Grace == nil &&
-		!m.Small && !m.Hidden {
+		!m.Small && !m.Hidden && m.Velocity == 0 {
 		return nil
 	}
 	out := &marksDoc{
@@ -953,6 +955,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 		Stem:        stemNames[m.Stem],
 		Dynamic:     m.Dynamic.String(),
 		DynamicText: m.DynamicText,
+		Velocity:    m.Velocity,
 	}
 	if m.Clef != nil {
 		out.Clef = clefNames[*m.Clef]
@@ -1449,6 +1452,7 @@ func decodeMarks(md *marksDoc, m *model.Marks) {
 		}
 	}
 	m.Stem = stemValues[md.Stem]
+	m.Velocity = md.Velocity
 	if d, ok := model.DynamicFromName(md.Dynamic); ok {
 		m.Dynamic = d
 		m.DynamicText = md.DynamicText

@@ -145,6 +145,10 @@ func breath(gate, dur float64) float64 {
 // accents written on this note alone.
 func velocityOf(m *model.Marks, loud model.Dynamic) int {
 	v := float64(loud.Velocity())
+	if m != nil && m.Velocity > 0 {
+		// Struck harder or softer than the dynamic, this note alone.
+		v = float64(m.Velocity)
+	}
 	if m != nil {
 		for _, a := range m.Articulations {
 			switch a {

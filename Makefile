@@ -294,6 +294,15 @@ WIN_SETUP := $(BUILD)/$(BINARY)-$(VERSION)-windows$(PKG_SUFFIX)-setup.exe
 # So the icon and the version block are compiled to the repository root and
 # taken away again as soon as the build has read them.
 WIN_SYSO  := $(BINARY)_windows_amd64.syso
+# The page reader is Python with native libraries under it — the ONNX
+# runtime, OpenCV, pdfium — built against Microsoft's Visual C++ runtime
+# 14.40 or later. On a Windows that has an older one they crash with an
+# access violation (0xc0000005) the moment they are used, so an installer
+# that carries the page reader carries Microsoft's redistributable too, and
+# installs it where the one there is too old. gscore itself does not need
+# it. Fetched once and kept; delete it to fetch the current one again.
+VC_REDIST_URL := https://aka.ms/vs/17/release/vc_redist.x64.exe
+VC_REDIST     := $(BUILD)/vc_redist.x64.exe
 
 ## windows: a Windows installer and a zip, cross-compiled
 windows: soundfonts
@@ -335,6 +344,14 @@ windows: soundfonts
 		echo "  carrying the page reader from $(OMR_SIDECAR)"; \
 		cp -R "$(OMR_SIDECAR)" $(WIN_DIR)/homr; \
 	fi
+	@# And the Microsoft Visual C++ runtime the page reader's libraries need
+	@# (see VC_REDIST above), for the installer to put in where it is missing.
+	@if [ -n "$(OMR_SIDECAR)" ] && [ ! -s "$(VC_REDIST)" ]; then \
+		echo "  downloading the Visual C++ runtime installer"; \
+		curl -fsSL "$(VC_REDIST_URL)" -o "$(VC_REDIST).part" && mv "$(VC_REDIST).part" "$(VC_REDIST)" || { \
+			rm -f "$(VC_REDIST).part"; \
+			echo "could not download $(VC_REDIST_URL)" >&2; exit 1; }; \
+	fi
 	@rm -f $(WIN_ZIP)
 	@cd $(BUILD) && zip -qr $(notdir $(WIN_ZIP)) windows
 	@# And the same folder as a real installation: Program Files, the Start
@@ -344,7 +361,7 @@ windows: soundfonts
 	@makensis -V2 -DVERSION=$(VERSION) -DVERSION_DOTS=$(VERSION_DOTS) \
 		-DSRCDIR=$(CURDIR)/$(WIN_DIR) -DICON=$(CURDIR)/$(ICON_ICO) \
 		-DOUTFILE=$(CURDIR)/$(WIN_SETUP) \
-		$(if $(OMR_SIDECAR),-DOMR=$(CURDIR)/$(WIN_DIR)/homr) \
+		$(if $(OMR_SIDECAR),-DOMR=$(CURDIR)/$(WIN_DIR)/homr -DVCREDIST=$(CURDIR)/$(VC_REDIST)) \
 		packaging/windows/gscore.nsi
 	@test -f $(WIN_SETUP)
 	@echo "built $(WIN_SETUP) ($$(du -h $(WIN_SETUP) | cut -f1))"

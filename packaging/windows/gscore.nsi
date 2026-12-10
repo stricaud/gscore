@@ -156,7 +156,75 @@ Section "Page reader for scanned music (homr)" SecOMR
 	SetOutPath "$INSTDIR\homr"
 	File /r "${OMR}\*.*"
 	SetOutPath "$INSTDIR"
+!ifdef VCREDIST
+	Call VCRuntime
+!endif
 SectionEnd
+!endif
+
+; The Microsoft Visual C++ runtime the page reader needs, where it is not
+; there or is too old: makensis -DVCREDIST=<vc_redist.x64.exe>.
+;
+; homr runs on libraries built against runtime 14.40 or later - the ONNX
+; runtime, OpenCV, pdfium - and with an older one they crash the moment they
+; are used, with nothing to show for it but "exit status 0xc0000005". It is
+; Microsoft's to install and shared by everything on the machine, so it is
+; only installed where what is there is older, and never removed again.
+!ifdef VCREDIST
+!define VC_MAJOR 14
+!define VC_MINOR 40
+
+; $R0 is set to 1 where a runtime at least that new is installed. The
+; redistributable writes its key into whichever registry view it likes, so
+; both are asked.
+Function VCRuntimeCurrent
+	StrCpy $R0 0
+	SetRegView 32
+	Call VCRuntimeAsk
+	SetRegView 64
+	${If} $R0 != 1
+		Call VCRuntimeAsk
+	${EndIf}
+FunctionEnd
+
+Function VCRuntimeAsk
+	ReadRegDWORD $R1 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Installed"
+	${If} $R1 != 1
+		Return
+	${EndIf}
+	ReadRegDWORD $R2 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Major"
+	ReadRegDWORD $R3 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Minor"
+	${If} $R2 > ${VC_MAJOR}
+		StrCpy $R0 1
+	${ElseIf} $R2 == ${VC_MAJOR}
+	${AndIf} $R3 >= ${VC_MINOR}
+		StrCpy $R0 1
+	${EndIf}
+FunctionEnd
+
+Function VCRuntime
+	Call VCRuntimeCurrent
+	${If} $R0 == 1
+		DetailPrint "The Microsoft Visual C++ runtime here is recent enough."
+		Return
+	${EndIf}
+	DetailPrint "Installing the Microsoft Visual C++ runtime the page reader needs..."
+	InitPluginsDir
+	SetOutPath "$PLUGINSDIR"
+	File "/oname=vc_redist.x64.exe" "${VCREDIST}"
+	ExecWait '"$PLUGINSDIR\vc_redist.x64.exe" /install /quiet /norestart' $R4
+	Delete "$PLUGINSDIR\vc_redist.x64.exe"
+	SetOutPath "$INSTDIR"
+	; 0 is done, 1638 is a newer one already there, 3010 is done once
+	; Windows has restarted.
+	${If} $R4 == 3010
+		SetRebootFlag true
+	${ElseIf} $R4 != 0
+	${AndIf} $R4 != 1638
+		MessageBox MB_OK|MB_ICONEXCLAMATION \
+			"The Microsoft Visual C++ runtime could not be installed (code $R4).$\r$\n$\r$\nGscore works without it, but reading scanned pages may fail until it is installed from https://aka.ms/vs/17/release/vc_redist.x64.exe"
+	${EndIf}
+FunctionEnd
 !endif
 
 Section "Desktop shortcut" SecDesktop
@@ -173,7 +241,7 @@ SectionEnd
 		"A shortcut on the desktop."
 !ifdef OMR
 	!insertmacro MUI_DESCRIPTION_TEXT ${SecOMR} \
-		"homr, which reads photographed and scanned pages into scores. Nothing else to install."
+		"homr, which reads photographed and scanned pages into scores, and the Microsoft Visual C++ runtime it needs where this computer's is too old. Nothing else to install."
 !endif
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 

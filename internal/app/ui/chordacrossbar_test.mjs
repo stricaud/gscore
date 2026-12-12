@@ -89,6 +89,8 @@ function filled(over = {}) {
     soundAsWritten() {},
     useAccidental() { state.tool.accidental = "none"; },
     barNumberOf: (m) => m + 1,
+    // A staff of pitches: on a drum staff the notehead added is a drum.
+    isDrumStaff: () => false,
     orderedSelection: () => [],
     pickedSymbol: null,
     async refreshScore() {},

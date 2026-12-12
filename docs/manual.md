@@ -496,7 +496,20 @@ release, pre-bend, vibrato and wide vibrato, palm mute, let ring, natural,
 artificial and pinch harmonics, tap, and the dead note.
 
 Drum staves get input pads, because the lines name instruments rather than
-pitches.
+pitches. Each pad shows the notehead its drum is written with — an x for the
+cymbals, a circled x for the open hi-hat, a triangle for the cowbell — and the
+letter that types it: while the cursor is on a drum staff, the letters type
+the kit, the bass drum, snare and hi-hat on the keys under your fingers.
+
+| On a drum staff | |
+|---|---|
+| Write a drum | its pad's letter, or click the pad |
+| Add a drum to the beat just written — the bass drum under a hi-hat | <kbd>Shift</kbd> + its letter |
+| Add the lit pad's drum to the beat | <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Space</kbd> |
+| Change a drum to the next on its line — closed and open hi-hat, snare and side stick, ride and bell | <kbd>+</kbd> / <kbd>−</kbd> |
+
+On a drum staff <kbd>Shift</kbd>+<kbd>S</kbd> and <kbd>Shift</kbd>+<kbd>T</kbd>
+are drums; the slur and the tie are still on <kbd>;</kbd> and <kbd>/</kbd>.
 
 ## Playing
 

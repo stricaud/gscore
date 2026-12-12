@@ -1640,7 +1640,7 @@ async function insertAtSelection(rest, keepSelection) {
 // that comes after has to move the cursor, and leaving the chord picked up
 // meant the arrow moved the chord instead. The note just added went back
 // where it came from and took the rest of the chord with it.
-async function addPitch(hit, el, step) {
+async function addPitch(hit, el, step, drum) {
   const voice = el.voice || 0;
   const p = new URLSearchParams({
     part: String(hit.part),
@@ -1648,7 +1648,11 @@ async function addPitch(hit, el, step) {
     index: String(el.index),
     step: String(step),
   });
-  if (state.tool.accidental !== "none") {
+  // On a drum staff, which drum: it goes on its own line with its own
+  // notehead, and step is that line, which the caller knows from the pad.
+  if (drum !== undefined && drum !== null) {
+    p.set("drum", String(drum));
+  } else if (state.tool.accidental !== "none") {
     p.set("accidental", state.tool.accidental);
   }
   // The line of the staff the note is written in. Without it the notehead

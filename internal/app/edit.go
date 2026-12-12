@@ -195,7 +195,7 @@ func (a *App) handleInsert(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "a drum is named by its MIDI key", http.StatusBadRequest)
 				return
 			}
-			drum, ok = model.PercussionByKey(key)
+			drum, ok = drumByKey(key)
 			if !ok {
 				http.Error(w, "no drum has that key", http.StatusBadRequest)
 				return
@@ -872,6 +872,26 @@ func (a *App) handleAddPitch(w http.ResponseWriter, r *http.Request) {
 	}
 	add := &model.Note{Pitch: pitch, Dur: v.Elements[index].Duration(),
 		Accidental: acc, Forced: chosen}
+	// A drum, on a drum staff: the instrument named, on its own line with
+	// its own notehead, the way a pad writes one on its own. Added by its
+	// position it was a pitch on a line of the kit — a plain notehead,
+	// sounding as a piano note, beside a hi-hat that had become one too.
+	drum := 0
+	if v := q.Get("drum"); v != "" {
+		key, err := strconv.Atoi(v)
+		pn, ok := drumByKey(key)
+		if err != nil || !ok {
+			http.Error(w, "no drum has that key", http.StatusBadRequest)
+			return
+		}
+		if p.Clef != model.Percussion {
+			http.Error(w, "a drum is added on a drum staff", http.StatusBadRequest)
+			return
+		}
+		drum = pn.Key
+		add = &model.Note{Pitch: pitchForStep(p.Clef, pn.Step), Dur: add.Dur,
+			Head: pn.Head, Percussion: pn.Key}
+	}
 
 	// A note already on that step. The same pitch twice is refused: a
 	// chord has one place for it. A different pitch on the same step — an
@@ -885,10 +905,24 @@ func (a *App) handleAddPitch(w http.ResponseWriter, r *http.Request) {
 	// for the same note again, and "the same pitch twice" left somebody
 	// who had picked an accidental wondering which one it wanted.
 	samePitch := func(n *model.Note) bool {
+		// A drum is the same drum by its key: two instruments of a kit
+		// share a line — the snare and the side stick — and a line taken
+		// says nothing about which.
+		if drum != 0 {
+			return n.Percussion == drum
+		}
 		return n.Pitch.Step == pitch.Step && n.Pitch.Octave == pitch.Octave &&
 			n.Pitch.Alter == pitch.Alter
 	}
 	refuse := func(n *model.Note) {
+		if drum != 0 {
+			name := "that drum"
+			if pn, ok := drumByKey(drum); ok {
+				name = "the " + strings.ToLower(pn.Name)
+			}
+			http.Error(w, "the beat already has "+name, http.StatusBadRequest)
+			return
+		}
 		http.Error(w, fmt.Sprintf("the chord already holds %s — a second note on "+
 			"that line needs a different accidental", n.Pitch.String()),
 			http.StatusBadRequest)
@@ -903,9 +937,14 @@ func (a *App) handleAddPitch(w http.ResponseWriter, r *http.Request) {
 		// The marks belong to the sound, not to one of its noteheads, so
 		// they move to the chord: an accent on a note stays an accent when a
 		// second pitch joins it.
-		ch := &model.Chord{Notes: []*model.Note{{
-			Pitch: e.Pitch, Dur: e.Dur, Accidental: e.Accidental,
-		}, add}, Dur: e.Dur, Marks: e.Marks}
+		//
+		// The notehead itself keeps what is its own: which drum it is and
+		// its shape, its string and fret on a tab, a sign forced or in
+		// brackets. Rebuilt from its pitch alone, a hi-hat joined by a bass
+		// drum stopped being a hi-hat.
+		first := *e
+		first.Marks = model.Marks{}
+		ch := &model.Chord{Notes: []*model.Note{&first, add}, Dur: e.Dur, Marks: e.Marks}
 		sortChord(ch)
 		v.Elements[index] = ch
 	case *model.Chord:

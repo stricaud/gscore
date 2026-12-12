@@ -2432,6 +2432,46 @@ async function typeDrum(letter) {
   return true;
 }
 
+// addDrumToBeat adds a drum to the beat the caret is just after: the bass
+// drum under a hi-hat, the crash over a snare. A groove is drums struck
+// together, and a pad on its own only ever wrote one at a time.
+//
+// Shift with a pad's letter, or Ctrl/⌘+Space for the pad that is lit. The
+// drum goes on its own line with its own notehead; the caret does not move,
+// so a third can be added the same way.
+async function addDrumToBeat(key) {
+  const one = elementBeforeCaret();
+  if (!one || one.el.kind === "rest") {
+    status("Write a drum first, then add another to it");
+    return;
+  }
+  const pad = (state.kit?.pads || []).find((d) => d.key === key);
+  await addPitch(one.hit, one.el, pad ? pad.step : 0, key);
+  if (pad) pickDrum(key);
+}
+
+// addDrumForKey is addDrumToBeat for the drum a letter types.
+async function addDrumForKey(letter) {
+  const pad = drumPadForKey(letter);
+  if (!pad) return false;
+  await addDrumToBeat(pad.key);
+  return true;
+}
+
+// cycleDrum changes the drum picked up to the next instrument on its line,
+// or the one before: closed hi-hat, open hi-hat; snare, side stick; ride,
+// ride 2, ride bell. Its notehead goes with it. On the keys that raise and
+// lower a note everywhere else, which on a drum staff there is nothing to.
+async function cycleDrum(delta) {
+  const d = await mark("drumcycle", { delta: String(delta) }, "");
+  if (d && d.name) status(d.name);
+}
+
+// onDrumStaff says the cursor is on a drum staff.
+function onDrumStaff() {
+  return !!state.selection && isDrumStaff(state.selection.part);
+}
+
 // changeDrumKit switches how much of the kit is offered.
 async function changeDrumKit(id) {
   await fetchKit(id);

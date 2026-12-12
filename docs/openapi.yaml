@@ -921,6 +921,13 @@ paths:
             same number is a D sharp in three sharps and an E flat in
             three flats. Overrides step and pitch.
           schema: { type: integer, minimum: 0, maximum: 127 }
+        - name: drum
+          in: query
+          description: >-
+            On a drum staff, the drum to add, by its General MIDI key: it goes
+            on its own line with its own notehead, and the same drum twice in
+            one beat is refused. Overrides step, pitch and midi.
+          schema: { type: integer }
         - name: above
           in: query
           description: >
@@ -2088,6 +2095,34 @@ paths:
                 properties:
                   changed: { type: integer }
                   shape: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/drumcycle:
+    post:
+      tags: [marks]
+      summary: Change the drums picked up to the next instrument on their line
+      description: >-
+        Closed hi-hat to open, snare to side stick, ride to ride 2 and its
+        bell: each drum picked up becomes the next instrument of the kit
+        that shares its line, or the one before, with that instrument's
+        notehead. Refused where no drum picked up shares its line with
+        another. Undoable.
+      parameters:
+        - $ref: "#/components/parameters/part"
+        - $ref: "#/components/parameters/measure"
+        - $ref: "#/components/parameters/at"
+        - $ref: "#/components/parameters/sel"
+        - { name: delta, in: query, description: "1 for the next, -1 for the one before.", schema: { type: integer, enum: [1, -1], default: 1 } }
+      responses:
+        "200":
+          description: How many drums changed, and what the last became.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changed: { type: integer }
+                  name: { type: string }
         "400": { $ref: "#/components/responses/Error" }
 
   /api/slashfill:

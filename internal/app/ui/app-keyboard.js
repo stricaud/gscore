@@ -1063,10 +1063,10 @@ const KEY_BINDINGS = [
   // Accidentals, on the keys that mean raise and lower everywhere else.
   { id: "sharpen", keys: "+", group: "Accidentals",
     label: "Sharpen — again for a double sharp, again for none",
-    run: () => void cycleAccidental(1) },
+    run: () => void (onDrumStaff() ? cycleDrum(1) : cycleAccidental(1)) },
   { id: "flatten", keys: "-", group: "Accidentals",
     label: "Flatten — again for a double flat, again for none",
-    run: () => void cycleAccidental(-1) },
+    run: () => void (onDrumStaff() ? cycleDrum(-1) : cycleAccidental(-1)) },
   // The signs as they are written, which is what a hand reaches for: a
   // sharp is #, a flat is _ and a natural is =. They do what the palette's
   // buttons do — write the sign on what is picked up, or hold it for the
@@ -1952,6 +1952,17 @@ function setupKeys() {
       void typeDrum(e.key);
       return;
     }
+    // And Shift with a pad's letter adds that drum to the beat just written:
+    // the bass drum under the hi-hat. Shift+S and Shift+T are slur and tie
+    // everywhere else; on a drum staff they are drums, and the tie and the
+    // slur are still on / and ;.
+    if (e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && state.selection &&
+        isDrumStaff(state.selection.part) && e.key.length === 1 &&
+        drumPadForKey(e.key.toLowerCase())) {
+      e.preventDefault();
+      void addDrumForKey(e.key.toLowerCase());
+      return;
+    }
 
     // A symbol that has been picked up takes the arrow keys, so that a
     // mark put roughly in place with the mouse can be settled with the
@@ -2236,6 +2247,12 @@ async function chordAtCursor() {
   const sel = state.selection;
   if (!sel) {
     status("Write a note first");
+    return;
+  }
+  // On a drum staff the notehead to add is a drum, the one whose pad is
+  // lit, and not whatever the line under the cursor happens to name.
+  if (isDrumStaff(sel.part) && state.tool.drum !== null && state.tool.drum !== undefined) {
+    await addDrumToBeat(state.tool.drum);
     return;
   }
   // The note the caret is standing just after, which steps back over a

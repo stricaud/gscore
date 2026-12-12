@@ -729,6 +729,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/technique":        a.handleTechnique,
 		"/api/notehead":         a.handleNotehead,
 		"/api/slashfill":        a.handleSlashFill,
+		"/api/drumcycle":        a.handleDrumCycle,
 		"/api/retune":           a.handleRetune,
 		"/api/pagesetup":        a.handlePageSetup,
 		"/api/crossstaff":       a.handleCrossStaff,

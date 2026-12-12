@@ -81,6 +81,9 @@ func tabPosition(t *model.Tablature, n *model.Note, shift model.Transposition) (
 // marks all work in staff steps and none of them has to know which kind of
 // staff it is looking at.
 func (e *engraver) noteStep(c model.Clef, n *model.Note) int {
+	if slashed(c, n) {
+		return middleStep
+	}
 	if e.tab == nil {
 		return StaffStep(c, n.Pitch)
 	}
@@ -96,6 +99,11 @@ func (e *engraver) noteStep(c model.Clef, n *model.Note) int {
 // It returns false for a note the instrument cannot reach, which is drawn as
 // the notehead it is rather than as a fret that does not exist.
 func (e *engraver) fretNumber(n *model.Note, x, y float64, index int) bool {
+	// A slash on a tab is a slash, as on a staff: rhythm to play, with no
+	// fret to name.
+	if n.Head == model.HeadSlash {
+		return false
+	}
 	str, fret, ok := tabPosition(e.tab, n, e.tabShift)
 	if !ok {
 		return false
@@ -166,4 +174,22 @@ func (e *engraver) tabClef(p *model.Part, x float64) float64 {
 // tabClefWidth is what that takes, for the layout to reserve.
 func tabClefWidth(p *model.Part, sp Spacings) float64 {
 	return sp.ClefBefore + tabClefRoom(p) + sp.ClefAfter
+}
+
+// slashed says a note is written as a slash: rhythm with no pitch to it, on
+// the middle line whatever note it was entered as, the way slash notation is
+// printed — a beat to comp on, or a rhythm whose voicing is the player's.
+// Not on a drum staff, where the notehead is the instrument and its line is
+// what says which.
+func slashed(c model.Clef, n *model.Note) bool {
+	return n.Head == model.HeadSlash && c != model.Percussion
+}
+
+// headStep is where a note sits on a staff of pitches: the clef's answer,
+// or the middle line for a slash. See slashed.
+func headStep(c model.Clef, n *model.Note) int {
+	if slashed(c, n) {
+		return middleStep
+	}
+	return StaffStep(c, n.Pitch)
 }

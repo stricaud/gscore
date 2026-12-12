@@ -198,6 +198,9 @@ func (p *placed) beamable() bool {
 	if p.rest != nil || p.symbol != nil {
 		return false
 	}
+	if m := p.marks(); m != nil && m.Stemless {
+		return false
+	}
 	// A note in a two-note tremolo carries beams of its own, drawn between
 	// its stem and its partner's. Beaming it to its neighbours as well
 	// would put two sets of beams on one stem.
@@ -1536,7 +1539,7 @@ func (e *engraver) signedNotes(p *placed) ([]*model.Note, []int) {
 	var out []*model.Note
 	var steps []int
 	for _, n := range notes {
-		if smufl.AccidentalGlyph(n.Accidental) == "" {
+		if smufl.AccidentalGlyph(n.Accidental) == "" || n.Head == model.HeadSlash {
 			continue
 		}
 		out = append(out, n)
@@ -1573,7 +1576,7 @@ func (e *engraver) headsLeft(p *placed) float64 {
 // accidentalWidth is how wide a note's sign is drawn, brackets and all.
 func (e *engraver) accidentalWidth(n *model.Note) float64 {
 	g := smufl.AccidentalGlyph(n.Accidental)
-	if g == "" {
+	if g == "" || n.Head == model.HeadSlash {
 		return 0
 	}
 	w := e.adv(g)
@@ -1592,7 +1595,8 @@ func (e *engraver) accidentalWidth(n *model.Note) float64 {
 // taken from whatever happens to be beside it.
 func (e *engraver) drawAccidental(n *model.Note, at, y float64) {
 	g := smufl.AccidentalGlyph(n.Accidental)
-	if g == "" {
+	// A slash has no pitch, so nothing to raise or lower.
+	if g == "" || n.Head == model.HeadSlash {
 		return
 	}
 	// Where the column settled it, where the column was asked. See
@@ -1638,6 +1642,20 @@ func (e *engraver) drawNoteHead(p *placed) {
 
 func (e *engraver) drawChordHeads(p *placed) {
 	ch := p.chord
+	// A chord of slashes is one slash. Its notes are kept — the voicing to
+	// go back to when the slashes are taken off — but on the page they are
+	// all one rhythm on the middle line, and drawn one over the other they
+	// were a slash shouldered aside by its own twin.
+	if allSlashed(p.clef, ch) {
+		head := smufl.NoteheadGlyphOf(p.value, model.HeadSlash)
+		y := e.y + stepY(float64(middleStep))
+		e.lay.Glyphs = append(e.lay.Glyphs, Glyph{
+			Name: head, X: p.x, Y: y, Ref: p.index, Size: e.glyphSize(),
+		})
+		e.lay.Refs[p.index] = RefPos{X: p.x, Y: y, Staff: e.y}
+		p.dotsEnd = e.drawDots(p.x+e.adv(head)+e.dotGap(e.stemUp(p)), float64(middleStep), p.dots)
+		return
+	}
 	head := smufl.NoteheadGlyph(p.value)
 	if len(ch.Notes) > 0 {
 		head = smufl.NoteheadGlyphOf(p.value, ch.Notes[0].Head)
@@ -2293,6 +2311,11 @@ func (e *engraver) drawLoneStem(p *placed) {
 	// A hidden note has no stem on the page, and a grey one in the
 	// editor, like its head. See drawHeads.
 	if p.hidden() && !e.opt.ShowHidden {
+		return
+	}
+	// Nor has a note written without one: the slash for each beat of a
+	// bar to comp in.
+	if m := p.marks(); m != nil && m.Stemless {
 		return
 	}
 	glyphs, lines := len(e.lay.Glyphs), len(e.lay.Lines)
@@ -4933,4 +4956,17 @@ func textAir(look model.TextLook) float64 {
 		gap = systemTextGap
 	}
 	return gap + look.Size*textDescent
+}
+
+// allSlashed says every note of a chord is a slash. See slashed.
+func allSlashed(c model.Clef, ch *model.Chord) bool {
+	if len(ch.Notes) == 0 {
+		return false
+	}
+	for _, n := range ch.Notes {
+		if !slashed(c, n) {
+			return false
+		}
+	}
+	return true
 }

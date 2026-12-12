@@ -423,7 +423,9 @@ type marksDoc struct {
 	Dynamic      string     `json:"dynamic,omitempty"`
 	DynamicText  string     `json:"dynamicText,omitempty"`
 	// Velocity is how hard this note alone is struck. See model.Marks.
-	Velocity int          `json:"velocity,omitempty"`
+	Velocity int `json:"velocity,omitempty"`
+	// Stemless draws the note with no stem: a beat of slash notation.
+	Stemless bool         `json:"stemless,omitempty"`
 	Hairpin  *hairpinDoc  `json:"hairpin,omitempty"`
 	Octave   *octaveDoc   `json:"octave,omitempty"`
 	Trill    *trillDoc    `json:"trill,omitempty"`
@@ -945,7 +947,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 		len(m.Fingering) == 0 && m.Glissando == nil && m.Pedal == nil &&
 		m.StaffLine == nil &&
 		m.Clef == nil && m.Key == nil && m.Grace == nil &&
-		!m.Small && !m.Hidden && m.Velocity == 0 {
+		!m.Small && !m.Hidden && m.Velocity == 0 && !m.Stemless {
 		return nil
 	}
 	out := &marksDoc{
@@ -956,6 +958,7 @@ func encodeMarks(m *model.Marks) *marksDoc {
 		Dynamic:     m.Dynamic.String(),
 		DynamicText: m.DynamicText,
 		Velocity:    m.Velocity,
+		Stemless:    m.Stemless,
 	}
 	if m.Clef != nil {
 		out.Clef = clefNames[*m.Clef]
@@ -1453,6 +1456,7 @@ func decodeMarks(md *marksDoc, m *model.Marks) {
 	}
 	m.Stem = stemValues[md.Stem]
 	m.Velocity = md.Velocity
+	m.Stemless = md.Stemless
 	if d, ok := model.DynamicFromName(md.Dynamic); ok {
 		m.Dynamic = d
 		m.DynamicText = md.DynamicText

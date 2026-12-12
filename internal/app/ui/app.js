@@ -1895,6 +1895,8 @@ async function action(name) {
     case "repeat-bar": await setMeasureRepeat(1); break;
     case "repeat-2bars": await setMeasureRepeat(2); break;
     case "repeat-none": await setMeasureRepeat(0); break;
+    case "slash-fill": await fillWithSlashes(); break;
+    case "slash-rhythm": await toggleRhythmicSlashes(); break;
 
     case "set-lyrics":
       await lyricsDialog();

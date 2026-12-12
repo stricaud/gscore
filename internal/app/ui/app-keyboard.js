@@ -1501,6 +1501,8 @@ const MENU_ICONS = {
   "jump-ds-fine": "\ue045\ue032", // dalSegno barlineFinal
   "jump-ds-coda": "\ue045\ue048", // dalSegno coda
   "repeat-bar": "\ue500",          // repeat1Bar
+  "slash-fill": "\ue100",          // noteheadSlashVerticalEnds
+  "slash-rhythm": "\ue101",        // noteheadSlashHorizontalEnds
   "repeat-2bars": "\ue501",        // repeat2Bars
 
   // Dynamics.

@@ -62,9 +62,9 @@ suite/21f-Chord-ElementInBetween.musicxml 6a0d72b4f24b0ed9 18
 suite/21g-Chords-Tremolos.musicxml 7b22bd699c00a288 55
 suite/21h-Chord-Accidentals.musicxml 7fed94ed52309ef6 18
 suite/21i-Chord-DifferentVoices.musicxml c14c789fd9c21932 17
-suite/22a-Noteheads.musicxml 70efee59bd1fd767 367
+suite/22a-Noteheads.musicxml 0c17497b570b5182 367
 suite/22b-Staff-Notestyles.musicxml decf6a77a0724839 76
-suite/22c-Noteheads-Chords.musicxml 7ad13ea2fe05239d 63
+suite/22c-Noteheads-Chords.musicxml a0003ee9d765256f 63
 suite/22d-Parenthesized-Noteheads.musicxml d5b5ba9eb6c7518d 25
 suite/23a-Tuplets.musicxml 5c262ddff35371c7 118
 suite/23b-Tuplets-Styles.musicxml 28edd56c2953aadf 192
@@ -177,7 +177,7 @@ suite/71a-Chordnames.musicxml d53a8c515512620f 44
 suite/71b-Chordnames-Kinds.musicxml b6d50bbf6024d24c 212
 suite/71c-ChordsFrets.musicxml 252d493616761f46 43
 suite/71d-ChordsFrets-Multistaff.musicxml 63db5c6865c9449d 64
-suite/71e-TabStaves.musicxml dc929ea2cddde4bb 414
+suite/71e-TabStaves.musicxml 27efb9b81ceec15d 383
 suite/71f-AllChordTypes.musicxml 81d0c4d7cb6588f4 269
 suite/71g-MultipleChordnames.musicxml 46a96846b1d85a08 18
 suite/72a-TransposingInstruments.musicxml cf896d06fdc73f2e 87

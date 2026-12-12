@@ -2071,8 +2071,49 @@ paths:
           schema:
             type: string
             enum: [normal, x, circle-x, triangle, diamond, slash]
+        - name: toggle
+          in: query
+          description: >-
+            1 takes the shape off again, back to an ordinary notehead, where
+            every note picked up has it already: rhythmic slashes go on and
+            come off with one request, the notes keeping their pitches.
+          schema: { type: string, enum: ["1"] }
       responses:
-        "200": { $ref: "#/components/responses/Changed" }
+        "200":
+          description: How many notes changed, and the shape they now have.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  changed: { type: integer }
+                  shape: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+
+  /api/slashfill:
+    post:
+      tags: [marks]
+      summary: A slash on every beat of a run of bars — slash notation to comp in
+      description: >-
+        Rewrites one voice of the bars as stemless slashes, one a beat of
+        the meter (two dotted ones in 6/8), on the middle line and not
+        played. Chord symbols and words in the bars are kept, each on the
+        slash of its beat. Undoable.
+      parameters:
+        - $ref: "#/components/parameters/part"
+        - $ref: "#/components/parameters/measure"
+        - { name: to, in: query, description: "The last bar of the run; absent, the one bar.", schema: { type: integer } }
+        - { name: voice, in: query, description: "Which voice of the bars, from 0.", schema: { type: integer, default: 0 } }
+      responses:
+        "200":
+          description: How many bars were filled.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  bars: { type: integer }
         "400": { $ref: "#/components/responses/Error" }
 
   /api/textstyles:

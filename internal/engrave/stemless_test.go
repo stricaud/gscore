@@ -33,7 +33,12 @@ func TestEveryChordHasAStem(t *testing.T) {
 	// Fixing that end gave all of them stems, which is how a list of
 	// tolerated exceptions earns its keep: the day the cause is found, the
 	// list empties.
-	expected := map[string]int{}
+	//
+	// What is listed now is a file that asks for no stems: the MusicXML
+	// suite's tab staves write <stem>none</stem> on every note, and a note
+	// written without a stem — a bar of slash notation is the usual one —
+	// is drawn without one.
+	expected := map[string]int{"71e-TabStaves.musicxml": 35}
 
 	total := 0
 	scores := corpus(t)

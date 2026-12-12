@@ -653,8 +653,23 @@ func buildNote(n *model.Note, divisions, shift int, inChord bool) xmlNote {
 	case model.StemDown:
 		out.Stem = "down"
 	}
+	if n.Stemless {
+		out.Stem = "none"
+	}
+	out.Notehead = noteheadNames[n.Head]
 	applyMarks(&out, &n.Marks)
 	return out
+}
+
+// noteheadNames is the MusicXML name of each shape gscore draws other than
+// the ordinary one, which needs none. Without it a dead note, a cymbal on a
+// staff of pitches and a bar of slashes all went out as ordinary notes.
+var noteheadNames = map[model.NoteheadKind]string{
+	model.HeadX:        "x",
+	model.HeadCircleX:  "circle-x",
+	model.HeadTriangle: "triangle",
+	model.HeadDiamond:  "diamond",
+	model.HeadSlash:    "slash",
 }
 
 func buildRest(r *model.Rest, divisions int) xmlNote {

@@ -1935,6 +1935,8 @@ func convertNote(xn *xmlNote, dur model.Duration, lg *log) *model.Note {
 			n.Stem = model.StemUp
 		case "down":
 			n.Stem = model.StemDown
+		case "none":
+			n.Stemless = true
 		}
 		applyNotations(&n.Marks, xn)
 		return n
@@ -1994,6 +1996,9 @@ func convertNote(xn *xmlNote, dur model.Duration, lg *log) *model.Note {
 		n.Stem = model.StemUp
 	case "down":
 		n.Stem = model.StemDown
+	case "none":
+		// A note written without a stem: the slashes of a bar to comp in.
+		n.Stemless = true
 	}
 	// Some writers give a drum a pitch — the line it is drawn on — and
 	// leave it to the instrument to say it is a drum. The instrument is

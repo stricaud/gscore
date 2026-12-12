@@ -461,6 +461,8 @@ const MESSAGES = {
   "No direction here": "Aucun renvoi ici",
   "Repeat the bar before": "Répéter la mesure précédente",
   "Repeat the two bars before": "Répéter les deux mesures précédentes",
+  "Fill with slashes": "Remplir de barres obliques",
+  "Rhythmic slashes": "Barres obliques rythmiques",
   "Repeats and jumps": "Reprises et renvois",
   "Report a bug": "Signaler une anomalie",
   "reset": "réinitialiser",

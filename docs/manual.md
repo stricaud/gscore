@@ -278,6 +278,18 @@ loud it is played and offers the last marking it finds in the words. Click
 the marking to see what it plays as; double-click it to change it, which
 works on the standard dynamics too.
 
+**Slash notation.** Rhythm with no pitch, for a player to fill with chords of
+their own. <span class="menu-path">Bar → Fill with slashes</span> writes a
+stemless slash on every beat of the bars picked up — four in 4/4, two dotted
+ones in 6/8 — replacing what was in the voice the cursor is on, and keeping
+its chord symbols, each on the slash of its beat: a chart's "comp here".
+<span class="menu-path">Bar → Rhythmic slashes</span> turns the notes picked
+up into slashes that keep their stems, beams, ties and dots — "this rhythm,
+your voicing" — and turns them back into the notes they were when you use it
+again. Slashes sit on the middle line whatever note they were written as, and
+are not played. They come in from MusicXML, MuseScore and Finale files and go
+out to MusicXML the same way.
+
 <p class="tip"><b>Turning a tie over.</b> A tie goes on the side away from the
 stems, which is right nearly always. Click the curve itself and press
 <kbd>u</kbd> or <kbd>d</kbd> to say otherwise, or

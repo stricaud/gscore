@@ -510,6 +510,11 @@ type Marks struct {
 	// written as itself. Never set without a Dynamic to sound as.
 	DynamicText string
 
+	// Stemless draws the note with no stem. It is how a beat of slash
+	// notation is written — a slash on every beat of a bar, telling the
+	// player to comp there — and what MusicXML calls <stem>none</stem>.
+	Stemless bool `json:",omitempty"`
+
 	// Velocity is how hard this note alone is struck, as a MIDI velocity,
 	// where a file says so; zero means as hard as the dynamic in force.
 	// It is not printed and it does not carry on to the next note: it is

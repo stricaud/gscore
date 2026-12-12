@@ -57,8 +57,24 @@ func (a *App) handleNotehead(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "there is no note there", http.StatusBadRequest)
 		return
 	}
+	// toggle asks for the shape where it is not there, and takes it off
+	// where every note picked up has it already: rhythmic slashes go on and
+	// come off with the one command, and the notes come back as they were,
+	// their pitches having been kept under the slashes all along.
+	if q.Get("toggle") == "1" {
+		all := true
+		for _, n := range notes {
+			if n.Head != shape {
+				all = false
+				break
+			}
+		}
+		if all {
+			shape = model.HeadNormal
+		}
+	}
 	for _, n := range notes {
 		n.Head = shape
 	}
-	writeJSON(w, map[string]int{"changed": len(notes)})
+	writeJSON(w, map[string]any{"changed": len(notes), "shape": shape.String()})
 }

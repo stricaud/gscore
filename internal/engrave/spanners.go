@@ -1339,7 +1339,7 @@ func (e *engraver) tiedHeads(p *placed, m *model.Marks) []tiedHead {
 	middle := float64(p.lo+p.hi) / 2
 	out := make([]tiedHead, 0, len(p.chord.Notes))
 	for _, n := range p.chord.Notes {
-		step := StaffStep(e.clef, n.Pitch)
+		step := headStep(e.clef, n)
 		above := float64(step) >= middle
 		if e.sharedStaff {
 			above = e.curveAbove(p)

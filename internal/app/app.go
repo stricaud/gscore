@@ -728,6 +728,7 @@ func (a *App) APIRoutes(mux *http.ServeMux) {
 		"/api/guessinstruments": a.handleGuessInstruments,
 		"/api/technique":        a.handleTechnique,
 		"/api/notehead":         a.handleNotehead,
+		"/api/slashfill":        a.handleSlashFill,
 		"/api/retune":           a.handleRetune,
 		"/api/pagesetup":        a.handlePageSetup,
 		"/api/crossstaff":       a.handleCrossStaff,

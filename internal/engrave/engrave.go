@@ -2025,12 +2025,12 @@ func (e *engraver) musicAbove(parts []*model.Part, start, end int) float64 {
 			for _, el := range v.Elements {
 				switch n := el.(type) {
 				case *model.Note:
-					if st := StaffStep(clef, n.Pitch); st > highest {
+					if st := headStep(clef, n); st > highest {
 						highest = st
 					}
 				case *model.Chord:
 					for _, cn := range n.Notes {
-						if st := StaffStep(clef, cn.Pitch); st > highest {
+						if st := headStep(clef, cn); st > highest {
 							highest = st
 						}
 					}
@@ -2142,10 +2142,10 @@ func (e *engraver) staffReach(p *model.Part, start, end int) (above, below float
 				var steps []int
 				switch n := el.(type) {
 				case *model.Note:
-					steps = []int{StaffStep(clef, n.Pitch)}
+					steps = []int{headStep(clef, n)}
 				case *model.Chord:
 					for _, cn := range n.Notes {
-						steps = append(steps, StaffStep(clef, cn.Pitch))
+						steps = append(steps, headStep(clef, cn))
 					}
 				}
 				for _, st := range steps {
@@ -2825,15 +2825,15 @@ func (e *engraver) overhang() float64 {
 func topOf(c model.Clef, el model.Element) (step int, stemUp bool, ok bool) {
 	switch n := el.(type) {
 	case *model.Note:
-		s := StaffStep(c, n.Pitch)
+		s := headStep(c, n)
 		return s, n.Stem == model.StemUp || (n.Stem == model.StemAuto && s < middleStep), true
 	case *model.Chord:
 		if len(n.Notes) == 0 {
 			return 0, false, false
 		}
-		hi, lo := StaffStep(c, n.Notes[0].Pitch), StaffStep(c, n.Notes[0].Pitch)
+		hi, lo := headStep(c, n.Notes[0]), headStep(c, n.Notes[0])
 		for _, x := range n.Notes {
-			v := StaffStep(c, x.Pitch)
+			v := headStep(c, x)
 			if v > hi {
 				hi = v
 			}

@@ -401,8 +401,14 @@ func NoteheadGlyphOf(v model.NoteValue, kind model.NoteheadKind) string {
 		}
 		return "noteheadDiamondBlack"
 	case model.HeadSlash:
-		if open {
-			return "noteheadSlashHorizontalEnds"
+		// Hollow for a half and a whole, as an ordinary notehead is: a
+		// rhythm written in slashes is read by its noteheads like any
+		// other, and a half note drawn filled read as a quarter.
+		switch {
+		case v <= model.Whole:
+			return "noteheadSlashWhiteWhole"
+		case v == model.Half:
+			return "noteheadSlashWhiteHalf"
 		}
 		return "noteheadSlashVerticalEnds"
 	}

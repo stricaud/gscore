@@ -1875,6 +1875,96 @@ async function moveStaff(delta) {
 }
 
 // setMeasureRepeat marks the bar as a repeat of the one before it.
+// Slash notation. See internal/app/slashes.go.
+//
+// The bars to work on: the ones picked up, or the bars a run of notes
+// picked up spans, or the bar the cursor is in.
+function slashBars() {
+  const sel = state.selection;
+  if (!sel) return [];
+  if (sel.bar) return barRuns(sel);
+  if (state.multi.length) {
+    const runs = new Map();
+    for (const m of state.multi) {
+      const r = runs.get(m.part);
+      if (!r) runs.set(m.part, { part: m.part, from: m.measure, to: m.measure });
+      else {
+        r.from = Math.min(r.from, m.measure);
+        r.to = Math.max(r.to, m.measure);
+      }
+    }
+    return [...runs.values()];
+  }
+  return [{ part: sel.part, from: sel.measure, to: sel.measure }];
+}
+
+// fillWithSlashes writes a stemless slash on every beat of the bars: the
+// chart's "comp here". The voice the cursor is on is the one rewritten; its
+// chord symbols stay, each on the slash of its beat.
+async function fillWithSlashes() {
+  const runs = slashBars();
+  if (!runs.length) {
+    status("Click the bar first");
+    return;
+  }
+  const voice = String(state.selection.voice || 0);
+  let bars = 0;
+  for (const run of runs) {
+    const p = new URLSearchParams({
+      part: String(run.part), measure: String(run.from), to: String(run.to), voice,
+    });
+    const res = await fetch("/api/slashfill?" + p.toString(), { method: "POST" });
+    if (!res.ok) {
+      status("Could not fill it: " + (await res.text()).trim());
+      return;
+    }
+    bars += (await res.json().catch(() => ({}))).bars || 0;
+  }
+  await refreshScore();
+  status(bars === 1 ? "A slash on every beat"
+                    : `A slash on every beat of ${bars} bars`);
+}
+
+// toggleRhythmicSlashes turns the notes picked up into slashes that keep
+// their rhythm, or back into the notes where they all are slashes already.
+// A bar picked up is every note in it.
+async function toggleRhythmicSlashes() {
+  const sel = state.selection;
+  if (!sel) {
+    status("Click a note first");
+    return;
+  }
+  let d;
+  if (sel.bar) {
+    const targets = [];
+    for (const b of selectedBars(sel)) {
+      const hit = state.hits.find((h) => h.part === b.part && h.measure === b.measure);
+      for (const e of (hit && hit.elements) || []) {
+        targets.push(selOf(b.part, b.measure, e.index, e.voice || 0));
+      }
+    }
+    if (!targets.length) {
+      status("There are no notes in that bar");
+      return;
+    }
+    const p = new URLSearchParams({
+      part: String(sel.part), measure: String(sel.measure), at: "0",
+      shape: "slash", toggle: "1", sel: targets.join(","),
+    });
+    const res = await fetch("/api/notehead?" + p.toString(), { method: "POST" });
+    if (!res.ok) {
+      status("Could not apply: " + (await res.text()).trim());
+      return;
+    }
+    d = await res.json().catch(() => ({}));
+    await refreshScore();
+  } else {
+    d = await mark("notehead", { shape: "slash", toggle: "1" }, "");
+    if (!d) return;
+  }
+  status(d.shape === "slash" ? "Rhythmic slashes" : "Back to the notes");
+}
+
 async function setMeasureRepeat(bars) {
   const sel = state.selection;
   if (!sel) {

@@ -481,6 +481,8 @@ func buildPlayback(s *model.Score) Playback {
 								[]model.Pitch{sounding(p, n.Pitch, shift)},
 								[]int{n.Percussion}, vt+gd, d-gd, secondsPerWhole,
 								pi, ref, p.Instrument, loud)
+						} else if isSlash(n.Head, n.Percussion) {
+							// Rhythm to comp on, not a note to play.
 						} else if isDead(n.Head, n.Percussion) {
 							addDead(&out, &n.Marks, sounding(p, n.Pitch, shift),
 								vt+gd, d-gd, pi, ref, p.Instrument, loud)
@@ -528,6 +530,9 @@ func buildPlayback(s *model.Score) Playback {
 							break
 						}
 						for _, cn := range n.Notes {
+							if isSlash(cn.Head, cn.Percussion) {
+								continue
+							}
 							// A strum across damped strings: the ones the
 							// hand is fretting ring, the rest click.
 							if isDead(cn.Head, cn.Percussion) {
@@ -758,6 +763,14 @@ const (
 	// deadSofter is how much of the dynamic in force it is struck at.
 	deadSofter = 0.6
 )
+
+// isSlash says whether a notehead is slash notation: a beat or a rhythm to
+// comp on, written with no pitch, which a player fills with chords of their
+// own. Nothing is sounded for it — the note it was entered as is not what
+// anybody plays. On a drum staff the shape is the instrument's, and plays.
+func isSlash(head model.NoteheadKind, drum int) bool {
+	return head == model.HeadSlash && drum == 0
+}
 
 // isDead says whether a notehead is a dead note: an x on a staff of pitches.
 // On a drum staff the x is a cymbal, and is a drum like any other.
